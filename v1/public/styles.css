@@ -2013,6 +2013,7 @@ a.ev-row:hover .ev-title { text-decoration: underline; }
 .grp-form { display: flex; flex-direction: column; gap: var(--s3); }
 .grp-status { margin: 0; color: #b42318; font-size: 13px; }
 .grp-status:empty { display: none; }
+.tg-open-names.tg-wrap { white-space: normal; }
 .tg-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
 .tg-day { margin: 0; font-size: 13px; font-weight: 700; }
 .tg-slot {

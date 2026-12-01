@@ -2232,7 +2232,8 @@ async function matchRandom() {
     buckets.forEach((b, i) => {
       const id = randomUUID().replace(/-/g, '').slice(0, 10);
       st.groups[id] = {
-        id, name: `Tilfeldig lunsj ${slot}` + (buckets.length > 1 ? ` (${i + 1})` : ''), time: slot, open: false, random: true,
+        // Uten grense er gruppen åpen, så de som kommer etter kan bli med
+        id, name: `Tilfeldig lunsj ${slot}` + (buckets.length > 1 ? ` (${i + 1})` : ''), time: slot, open: !(max >= 2), random: true,
         owner: null, created: new Date().toISOString(),
         members: b.map(p => ({ me: p.me, name: p.name, vote: null, joined: new Date().toISOString() }))
       };
@@ -2265,8 +2266,13 @@ app.get('/api/groups', async (req, res) => {
     mine: me ? groups.filter(g => g.members.some(m => m.me === me)).map(g => publicGroup(g, me)) : [],
     signup: { date: day.date, today: day.today },
     maxSize: (await readCommunity()).randomMaxSize,
+    // Hvem som har meldt seg på hvert tidspunkt (vises for alle, så man ser at
+    // det er noen å spise med). De som alt er satt i en gruppe tidligere i dag, telles ikke.
     slots: RANDOM_SLOTS.map(s => ({
-      time: s, count: (pool[s] || []).length,
+      time: s,
+      count: (pool[s] || []).filter(p => !(day.today && done.has(p.me))).length,
+      names: (pool[s] || []).filter(p => !(day.today && done.has(p.me))).map(p => p.name),
+      group: day.today ? (st.matched[s]?.groups?.[0] || null) : null,
       closesAt: hhmm(minutesOf(s) - MATCH_BEFORE_MIN),
       closed: day.today && slotClosed(st, s, minutes),
       mine: mySlots.includes(s)
@@ -2318,7 +2324,7 @@ app.post('/api/groups/:id/:action', async (req, res) => {
       if (!name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
       if (member) member.name = name;
       else {
-        if (g.members.length >= GROUP_MAX_MEMBERS) return res.status(409).json({ error: 'Gruppen er full' });
+        if (g.members.length >= (g.random ? 100 : GROUP_MAX_MEMBERS)) return res.status(409).json({ error: 'Gruppen er full' });
         g.members.push({ me, name, vote: null, joined: new Date().toISOString() });
         bump(statsDay().events, 'gruppe_med'); statsDirty = true;
       }

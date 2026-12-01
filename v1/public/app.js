@@ -1146,6 +1146,8 @@ const CUI = {
     tgSizeAll: 'i én gruppe', tgSizeMax: 'i tilfeldige grupper på opptil {n}',
     tgRandomBtn: 'Meld meg på', tgRandomSave: 'Lagre', tgRandomOff: 'Meld meg av', tgPickSlot: 'Velg minst ett tidspunkt.',
     tgSlotCount: '{n} påmeldt', tgSlotClosed: 'stengt',
+    tgSignedUp: 'Tilfeldig lunsj {d} - hvem er med?', tgSignedUpJoin: 'Meld på',
+    tgDayTitleToday: 'i dag',
     tgDayToday: 'Gjelder i dag.', tgDayNext: 'Påmeldingen for i dag er stengt - dette gjelder {d}.',
     tgInPool: 'Du er påmeldt tilfeldig lunsj {d} kl. {t}. Gruppen settes sammen en halvtime før - kom tilbake hit da.',
     tgDayWordToday: 'i dag', tgAnd: ' eller ', tgChange: 'Endre',
@@ -1172,6 +1174,8 @@ const CUI = {
     tgSizeAll: 'in one group', tgSizeMax: 'in random groups of up to {n}',
     tgRandomBtn: 'Sign me up', tgRandomSave: 'Save', tgRandomOff: 'Cancel my sign-up', tgPickSlot: 'Pick at least one time.',
     tgSlotCount: '{n} signed up', tgSlotClosed: 'closed',
+    tgSignedUp: 'Random lunch {d} - who is in?', tgSignedUpJoin: 'Sign up',
+    tgDayTitleToday: 'today',
     tgDayToday: 'For today.', tgDayNext: 'Sign-up for today is closed - this is for {d}.',
     tgInPool: 'You are signed up for random lunch {d} at {t}. Your group is made half an hour before - come back here then.',
     tgDayWordToday: 'today', tgAnd: ' or ', tgChange: 'Change',
@@ -1450,6 +1454,27 @@ function renderTogether() {
   }
   if (d.myAlone) body.appendChild(el('p', 'tg-pool', fill(ct().tgAlone, { t: d.myAlone })));
 
+  // Hvem som har meldt seg på tilfeldig lunsj, per tidspunkt - synlig for alle
+  const waiting = (d.slots || []).filter(s => s.count && !s.closed);
+  if (waiting.length) {
+    body.appendChild(el('div', 'tg-label', fill(ct().tgSignedUp, {
+      d: d.signup?.today === false ? signupDayText(d.signup) : ct().tgDayTitleToday })));
+    const list = el('div', 'tg-open');
+    waiting.forEach(s => {
+      const row = el('div', 'tg-open-row');
+      row.appendChild(el('span', 'tg-group-time', s.time));
+      row.appendChild(el('span', 'tg-open-names tg-wrap', s.names.join(', ')));
+      if (!s.mine) {
+        const join = el('button', 'btn btn-ghost btn-xs', ct().tgSignedUpJoin);
+        join.type = 'button';
+        join.onclick = () => openRandom(s.time);
+        row.appendChild(join);
+      }
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+
   const others = d.open.filter(g => !g.isMember && g.id !== tg.viewGroup?.id);
   if (others.length) {
     body.appendChild(el('div', 'tg-label', ct().tgOpen));
@@ -1614,12 +1639,13 @@ function signupDayText(signup) {
     { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function openRandom() {
+function openRandom(preselect) {
   track('tilfeldig_dialog');
   const d = tg.data || {};
   const name = nameInput();
   const slots = el('div', 'tg-slots');
   const chosen = new Set(d.mySlots || []);
+  if (typeof preselect === 'string') chosen.add(preselect);
   const had = chosen.size > 0;
   (d.slots || []).forEach(s => {
     const b = el('button', 'tg-slot' + (chosen.has(s.time) ? ' is-on' : ''));
@@ -1628,6 +1654,7 @@ function openRandom() {
     b.setAttribute('aria-pressed', chosen.has(s.time) ? 'true' : 'false');
     b.appendChild(el('b', null, s.time));
     b.appendChild(el('span', null, s.closed ? ct().tgSlotClosed : fill(ct().tgSlotCount, { n: s.count })));
+    if (!s.closed && s.names?.length) b.title = s.names.join(', ');
     b.onclick = () => {
       if (chosen.has(s.time)) chosen.delete(s.time); else chosen.add(s.time);
       b.classList.toggle('is-on', chosen.has(s.time));
