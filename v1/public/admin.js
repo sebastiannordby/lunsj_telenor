@@ -24,7 +24,7 @@ function showLoggedIn(yes) {
   loginCard.hidden = yes;
   adminBody.hidden = !yes;
   $('#logoutBtn').hidden = !yes;
-  if (yes) { loadBanner(); loadStatus(); loadVotes(); loadOverrides(); loadHealth(); loadTip(); loadRuns(); loadRaw(); loadTheme(); loadStats(); loadFeedback(); }
+  if (yes) { loadBanner(); loadStatus(); loadVotes(); loadOverrides(); loadHealth(); loadTip(); loadRuns(); loadRaw(); loadTheme(); loadStats(); loadFeedback(); loadEvents(); loadGroupsAdmin(); }
 }
 
 const el = (tag, cls, text) => {
@@ -782,9 +782,20 @@ async function loadTheme() {
       seg.appendChild(opt);
     });
     status.className = 'admin-status';
-    status.textContent = t.mode === 'auto'
+    let text = t.mode === 'auto'
       ? (t.autoLabel ? 'Automatisk: ' + t.autoLabel + ' nå.' : 'Automatisk: ingen sesong akkurat nå.')
-      : t.mode === 'off' ? 'Ingen pynt vises.' : 'Låst til ' + t.seasons[t.mode] + ' uansett dato.';
+      : t.mode === 'off' ? 'Ingen pynt vises.' : 'Låst til ' + t.seasons[t.mode] + ' uansett dato og vær.';
+    if (t.weather) {
+      const temp = t.weather.temp != null ? `, ${Math.round(t.weather.temp)} °C` : '';
+      text += ` Været på Fornebu: ${t.weather.text}${temp}.`;
+      if (t.weather.snowToday) {
+        text += ` Snø/sludd meldt i dag fra ${t.weather.snowFrom}`;
+        text += t.mode === 'auto' && t.auto === 'vinter' && t.calendar !== 'vinter' ? ' - derfor vintertema.' : '.';
+      }
+    } else if (t.mode === 'auto') {
+      text += ' (Værdata er ikke hentet ennå.)';
+    }
+    status.textContent = text;
   } catch (e) {
     status.className = 'admin-status bad';
     status.textContent = 'Kunne ikke hente tema: ' + e.message;
@@ -811,7 +822,7 @@ const STAT_LABELS = {
   se_menyen: '«Se menyen» (øyet)', middagsfane: 'Middagsfanen', kart: 'Trykk på kartet',
   hjul: 'Lykkehjulet', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
   push_av: 'Slår av push', tilbakemelding: 'Tilbakemelding', installer: 'Installer-knappen',
-  sesong_av: 'Skrur av sesongpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
+  sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Spis sammen»', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
   stem: 'Stemmer', kafeer: 'Åpner «Kafeer og bakeri»', allergifilter: 'Velger allergen å unngå', sok: 'Åpner menysøket', favoritt: 'Lagrer favoritter'
 };
 const BOT_LABELS = {
@@ -952,6 +963,9 @@ async function loadFeedback() {
   try {
     const { items, unread } = await api('api/admin/feedback');
     $('#fbKicker').textContent = unread ? `Innspill · ${unread} ulest${unread === 1 ? '' : 'e'}` : 'Innspill';
+    const badge = $('#tabBadgeOversikt');
+    badge.hidden = !unread;
+    badge.textContent = unread;
     const list = $('#fbOnlyUnread').checked ? items.filter(f => !f.read) : items;
     box.textContent = '';
     if (!list.length) {
@@ -989,6 +1003,174 @@ async function loadFeedback() {
 }
 
 $('#fbOnlyUnread').onchange = loadFeedback;
+
+// ------------------------------------------------------------------ hendelser
+
+const EV_PRESETS = [
+  { emoji: '☕', title: 'Gratis kaffe i Café Expo', titleEn: 'Free coffee at Café Expo', place: 'Café Expo', time: '08:00', endTime: '11:00' },
+  { emoji: '🎄', title: 'Julegrantenning', titleEn: 'Christmas tree lighting', place: '', time: '15:00' },
+  { emoji: '🎤', title: 'Foredrag', titleEn: 'Talk', place: '', time: '' },
+  { emoji: '🎉', title: 'Fest', titleEn: 'Party', place: '', time: '' },
+  { emoji: '🏃', title: 'Trening', titleEn: 'Workout', place: '', time: '' }
+];
+
+const EV_FIELDS = ['Id', 'Title', 'TitleEn', 'Date', 'End', 'Time', 'EndTime', 'Place', 'Emoji', 'Desc', 'Link'];
+
+function fillEvent(e = {}) {
+  EV_FIELDS.forEach(f => {
+    const key = f.charAt(0).toLowerCase() + f.slice(1);
+    $('#ev' + f).value = e[key] || '';
+  });
+  if (!e.date) $('#evDate').value = todayIso();
+  $('#evCancel').hidden = !e.id;
+  $('#evSave').textContent = e.id ? 'Lagre endring' : 'Lagre hendelse';
+}
+
+function evWhen(e) {
+  const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('nb-NO', { weekday: 'short', day: 'numeric', month: 'short' });
+  let s = fmt(e.date) + (e.end ? ' – ' + fmt(e.end) : '');
+  if (e.time) s += ' kl. ' + e.time + (e.endTime ? '–' + e.endTime : '');
+  return s;
+}
+
+async function loadEvents() {
+  const box = $('#evList');
+  try {
+    const { upcoming } = await api('api/admin/events');
+    box.textContent = '';
+    if (!upcoming.length) box.appendChild(el('p', 'fb-empty', 'Ingen kommende hendelser.'));
+    upcoming.forEach(e => {
+      const row = el('div', 'fb-item');
+      const head = el('div', 'fb-item-head');
+      head.appendChild(el('span', 'fb-time', evWhen(e)));
+      const edit = el('button', 'btn btn-ghost btn-xs', 'Endre');
+      edit.type = 'button';
+      edit.onclick = () => { fillEvent(e); $('#evTitle').focus(); };
+      const del = el('button', 'btn btn-ghost btn-xs', 'Slett');
+      del.type = 'button';
+      del.onclick = async () => {
+        if (!confirm(`Slette «${e.title}»?`)) return;
+        await api('api/admin/events/' + e.id, { method: 'DELETE' });
+        loadEvents();
+      };
+      head.appendChild(edit);
+      head.appendChild(del);
+      row.appendChild(head);
+      row.appendChild(el('p', 'fb-text', `${e.emoji ? e.emoji + ' ' : ''}${e.title}${e.place ? ' · ' + e.place : ''}`));
+      if (e.source === 'synergy') head.insertBefore(el('span', 'tag tag-neutral', 'Synergy'), edit);
+      box.appendChild(row);
+    });
+  } catch (err) {
+    box.textContent = 'Kunne ikke hente hendelser: ' + err.message;
+  }
+}
+
+$('#evForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const status = $('#evStatus');
+  const body = {};
+  EV_FIELDS.forEach(f => { body[f.charAt(0).toLowerCase() + f.slice(1)] = $('#ev' + f).value.trim(); });
+  try {
+    await api('api/admin/events', { method: 'POST', body: JSON.stringify(body) });
+    status.hidden = false;
+    status.className = 'admin-status ok';
+    status.textContent = body.id ? 'Endringen er lagret.' : `«${body.title}» er lagt inn.`;
+    fillEvent();
+    loadEvents();
+  } catch (err) {
+    status.hidden = false;
+    status.className = 'admin-status bad';
+    status.textContent = err.message;
+  }
+};
+$('#evCancel').onclick = () => fillEvent();
+
+$('#evImport').onclick = async () => {
+  const btn = $('#evImport');
+  const out = $('#evImportOut');
+  btn.disabled = true;
+  btn.textContent = 'Henter …';
+  out.hidden = false;
+  out.textContent = '';
+  try {
+    const r = await api('api/admin/events/import', { method: 'POST' });
+    out.textContent = r.output || 'Ferdig.';
+    loadEvents();
+  } catch (err) {
+    out.textContent = 'Feilet: ' + err.message;
+  }
+  btn.disabled = false;
+  btn.textContent = 'Hent fra Synergy nå';
+};
+
+EV_PRESETS.forEach(p => {
+  const b = el('button', 'btn btn-ghost btn-xs', p.emoji + ' ' + p.title);
+  b.type = 'button';
+  b.onclick = () => fillEvent({ ...p, date: $('#evDate').value || todayIso() });
+  $('#evPresets').appendChild(b);
+});
+fillEvent();
+
+// ------------------------------------------------------------------ lunsjgrupper
+
+async function loadGroupsAdmin() {
+  const box = $('#grpList');
+  try {
+    const { groups, pool } = await api('api/admin/groups');
+    box.textContent = '';
+    const waiting = Object.entries(pool).filter(([, n]) => n).map(([s, n]) => `${s}: ${n}`).join(' · ');
+    box.appendChild(el('p', 'fb-empty', 'Venter på tilfeldig lunsj: ' + (waiting || 'ingen')));
+    if (!groups.length) box.appendChild(el('p', 'fb-empty', 'Ingen grupper i dag.'));
+    groups.forEach(g => {
+      const row = el('div', 'fb-item');
+      const head = el('div', 'fb-item-head');
+      head.appendChild(el('span', 'fb-time', `${g.time} · ${g.random ? 'tilfeldig' : g.open ? 'åpen' : 'privat'} · ${g.members.length} med`));
+      const del = el('button', 'btn btn-ghost btn-xs', 'Slett');
+      del.type = 'button';
+      del.onclick = async () => {
+        if (!confirm(`Slette gruppen «${g.name}»?`)) return;
+        await api('api/admin/groups/' + g.id, { method: 'DELETE' });
+        loadGroupsAdmin();
+      };
+      head.appendChild(del);
+      row.appendChild(head);
+      row.appendChild(el('p', 'fb-text', `${g.name}: ${g.members.join(', ')}`));
+      box.appendChild(row);
+    });
+  } catch (err) {
+    box.textContent = 'Kunne ikke hente grupper: ' + err.message;
+  }
+}
+
+// ------------------------------------------------------------------ faner
+//
+// Kortene er gruppert i faner. Valgt fane står i adressen (#statistikk), så
+// den kan bokmerkes og overlever en ny innlasting.
+
+const TABS = {
+  oversikt: 'Hvordan det står til akkurat nå, og hva brukerne skriver.',
+  statistikk: 'Bruk av siden og Webex-boten, og dagens avstemming.',
+  menyer: 'Hent menyene på nytt, eller skriv dagens meny manuelt.',
+  forside: 'Det som vises på forsiden: banner, dagens tips og sesongpynt.',
+  fellesskap: 'Hendelser på Fornebu og dagens lunsjgrupper.',
+  drift: 'Planlagte kjøringer og rå HTML fra inisign - for feilsøking.'
+};
+
+function showTab(name) {
+  if (!TABS[name]) name = 'oversikt';
+  $$('.admin-tabs [data-tab]').forEach(b => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('#adminBody section[data-tab]').forEach(sec => { sec.hidden = sec.dataset.tab !== name; });
+  $('#tabIntro').textContent = TABS[name];
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+
+$$('.admin-tabs [data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
 
 // ------------------------------------------------------------------ boot
 

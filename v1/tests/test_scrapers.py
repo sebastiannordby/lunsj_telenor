@@ -26,7 +26,7 @@ import scrape_ukens_menu as ukens  # noqa: E402
 FIX = Path(__file__).resolve().parent / "fixtures"
 EXPECTED = FIX / "expected.json"
 
-DAGENS = ["kantine_m_dagens", "fresh_4_you_dagens", "cafe_m_dagens"]
+DAGENS = ["kantine_m_dagens", "fresh_4_you_dagens", "cafe_m_dagens", "bakern_dagens"]
 UKENS = ["kantine_m_ukens", "fresh_4_you_ukens", "cafe_m_ukens_tom"]
 
 
@@ -62,6 +62,30 @@ class TestKodesplitting(unittest.TestCase):
             for text, name, codes in self.CASES:
                 with self.subTest(mod=mod.__name__, text=text):
                     self.assertEqual(mod.split_trailing_codes(text), (name, codes))
+
+
+class TestAllergenord(unittest.TestCase):
+    CASES = [
+        ("Melk", [4], True),
+        ("Gluten, melk", [3, 4], True),
+        ("Sesamfrø og soya", [9, 11], True),
+        ("Milk", [4], True),
+        ("Gluten, milk", [3, 4], True),
+        ("3,4", [3, 4], True),
+        ("Melk, ukjent", [4], False),
+    ]
+
+    def test_begge_skraperne(self):
+        for mod in (dagens, ukens):
+            for text, codes, known in self.CASES:
+                with self.subTest(mod=mod.__name__, text=text):
+                    self.assertEqual(mod.parse_allergen_list(text), (codes, known))
+
+    def test_bakern_allergener_blir_ikke_retter(self):
+        # «Allergener: Melk» skal bli koder på retten over, ikke en egen rett
+        r = parse("bakern_dagens")
+        self.assertEqual(r["no"], [["Gratinerte nachos", [4]], ["Byggrynsalat med feta", [3, 4]]])
+        self.assertEqual(r["en"], [["gratinated nachos", [4]], ["Barley salad with feta", [3, 4]]])
 
 
 class TestDagensMeny(unittest.TestCase):

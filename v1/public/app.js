@@ -71,6 +71,9 @@ const UI = {
     closesIn: 'Stenger om {n} min', closedToday: 'Stengt for i dag',
     walkTitle: 'Beregnet gangtid fra A3 og J3', dinnerKicker: 'Middag',
     seasonOff: 'Skru av sesongpynt', seasonOn: 'Skru på sesongpynt',
+    fxButton: 'Pynt og vær', fxSeason: 'Sesongpynt', fxWeather: 'Været på Fornebu',
+    fxWeatherNames: { rain: 'regn', snow: 'snø', sleet: 'sludd', sun: 'sol', cloud: 'overskyet' },
+    fxNote: 'Valget lagres i denne nettleseren.',
     pushBtn: 'Varsel om dagens meny', pushTitle: 'Dagens meny som varsel',
     pushIntroOff: 'Få dagens lunsj som varsel på PC eller mobil, til tiden du velger. Varselet kommer selv om siden er lukket.',
     pushIntroOn: 'Varselet er på. Du kan endre tidspunkt og dager når du vil.',
@@ -158,6 +161,9 @@ const UI = {
     closesIn: 'Closes in {n} min', closedToday: 'Closed for today',
     walkTitle: 'Estimated walking time from A3 and J3', dinnerKicker: 'Dinner',
     seasonOff: 'Turn off seasonal decorations', seasonOn: 'Turn on seasonal decorations',
+    fxButton: 'Decorations and weather', fxSeason: 'Seasonal decorations', fxWeather: 'Weather at Fornebu',
+    fxWeatherNames: { rain: 'rain', snow: 'snow', sleet: 'sleet', sun: 'sun', cloud: 'cloudy' },
+    fxNote: 'Saved in this browser.',
     pushBtn: 'Notify me about today\u2019s menu', pushTitle: 'Today\u2019s menu as a notification',
     pushIntroOff: 'Get today\u2019s lunch as a notification on your computer or phone, at a time you choose. It arrives even when the site is closed.',
     pushIntroOn: 'Notifications are on. Change the time and days whenever you like.',
@@ -316,6 +322,7 @@ setInterval(() => {
   $$('.pin[data-hours]').forEach(p => p.classList.toggle('is-closed', openState(p.dataset.hours)?.cls === 'closed'));
   renderTip();
   updateCafeSummary();
+  renderEvents();
 }, 30000);
 
 // Dagens tips fra /admin - vises bare på dagens meny og fram til kl. 12
@@ -644,6 +651,8 @@ function canteenCard(info, withVote) {
   hours.appendChild(el('span', 'nowrap', shown.hours));
   hours.appendChild(openBadge(shown.hours));
   card.appendChild(hours);
+  const chip = shown.isDinner ? null : groupChip(info.id);
+  if (chip) card.appendChild(chip);
 
   card.appendChild(dishList(shown));
 
@@ -766,6 +775,8 @@ function renderSideCard({ id, el: sel }) {
   hours.appendChild(el('span', 'nowrap', lunch));
   hours.appendChild(openBadge(lunch));
   card.appendChild(hours);
+  const chip = groupChip(id);
+  if (chip) card.appendChild(chip);
 
   card.appendChild(dishList(info));
 
@@ -1029,6 +1040,8 @@ function render() {
   renderAvoid();
   renderCanteens();
   renderCafes();
+  renderEvents();
+  renderTogether();
   renderMap();
   renderLegend();
   renderTip();
@@ -1104,6 +1117,526 @@ function updateCafeSummary() {
     if (box.open) track('kafeer');
   });
 })();
+
+// ------------------------------------------------------------------ fellesskap
+//
+// To ting som ikke handler om selve menyen:
+// - «Skjer på Fornebu»: hendelser lagt inn i admin. Dagens vises øverst,
+//   resten av uka i en sammenfoldbar seksjon under kafeene.
+// - «Lunsj sammen»: lag en gruppe og stem på hvor dere skal spise, bli med i
+//   åpne grupper, eller meld deg på tilfeldig lunsj og bli satt sammen med
+//   andre. Alt gjelder bare i dag.
+
+const CUI = {
+  no: {
+    evTitle: 'Skjer på Fornebu', evToday: 'I dag', evTomorrow: 'I morgen', evWeek: '{n} senere denne uka',
+    evOne: '1 senere denne uka', evNone: 'Ingenting meldt de neste dagene.', evMore: 'Les mer',
+    tgTitle: 'Spis sammen', tgBtn: 'Spis sammen', tgChip: '👥 {g} spiser her kl. {t} ({n})',
+    tgIntro: 'Bestem hvor dere skal spise sammen, eller bli med andre - også folk du ikke kjenner ennå.',
+    tgCreate: 'Lag gruppe', tgRandom: 'Finn lunsjpartner', tgOpen: 'Åpne grupper i dag - alle kan bli med',
+    tgJoin: 'Bli med', tgLeave: 'Forlat gruppen', tgShare: 'Kopier lenke', tgCopied: 'Lenken er kopiert!',
+    tgMembers: '{n} med', tgVote: 'Hvor skal dere spise?', tgWinner: '🏆 Dere spiser på {p} kl. {t}',
+    tgTie: 'Uavgjort - stem videre!', tgNoVotes: 'Ingen har stemt ennå.', tgYou: 'deg',
+    tgYourName: 'Navnet ditt', tgNameHint: 'Vises for de andre i gruppen. Slettes ved midnatt.',
+    tgGroupName: 'Navn på gruppen', tgGroupPh: 'F.eks. Team Smart Feilsøk', tgTime: 'Klokkeslett',
+    tgOpenCheck: 'Åpen gruppe - vis den på forsiden så andre kan bli med',
+    tgCreateBtn: 'Lag gruppe', tgJoinTitle: 'Bli med i «{g}»', tgJoinBtn: 'Bli med',
+    tgRandomTitle: 'Finn lunsjpartner',
+    tgRandomIntro: 'Meld deg på et tidspunkt. En halvtime før settes alle påmeldte sammen i tilfeldige grupper på 2-4, og gruppen dukker opp her.',
+    tgRandomBtn: 'Meld meg på', tgSlotCount: '{n} påmeldt', tgSlotClosed: 'stengt',
+    tgInPool: 'Du er påmeldt tilfeldig lunsj kl. {t}. Gruppene settes sammen kl. {c} - kom tilbake hit da.',
+    tgInPoolOff: 'Meld av', tgAlone: 'Ingen andre meldte seg på tilfeldig lunsj kl. {t} i dag. Prøv igjen en annen dag!',
+    tgRandomGroup: 'Tilfeldig lunsj - si hei til hverandre! 👋', tgOpenTag: 'åpen', tgPrivateTag: 'privat',
+    tgShareHint: 'Del lenken med dem du vil spise med.', tgGone: 'Gruppen finnes ikke lenger - grupper gjelder bare for i dag.',
+    tgFull: 'Gruppen er full.', tgError: 'Noe gikk galt: {e}', tgClose: 'Lukk'
+  },
+  en: {
+    evTitle: 'Happening at Fornebu', evToday: 'Today', evTomorrow: 'Tomorrow', evWeek: '{n} later this week',
+    evOne: '1 later this week', evNone: 'Nothing scheduled for the next few days.', evMore: 'Read more',
+    tgTitle: 'Eat together', tgBtn: 'Eat together', tgChip: '👥 {g} is eating here at {t} ({n})',
+    tgIntro: 'Decide where to eat together, or join others - including people you have not met yet.',
+    tgCreate: 'Create group', tgRandom: 'Find a lunch buddy', tgOpen: 'Open groups today - anyone can join',
+    tgJoin: 'Join', tgLeave: 'Leave group', tgShare: 'Copy link', tgCopied: 'Link copied!',
+    tgMembers: '{n} going', tgVote: 'Where do you want to eat?', tgWinner: '🏆 You are eating at {p} at {t}',
+    tgTie: 'It is a tie - keep voting!', tgNoVotes: 'No votes yet.', tgYou: 'you',
+    tgYourName: 'Your name', tgNameHint: 'Shown to the others in the group. Deleted at midnight.',
+    tgGroupName: 'Group name', tgGroupPh: 'E.g. Team Smart Troubleshooting', tgTime: 'Time',
+    tgOpenCheck: 'Open group - show it on the front page so others can join',
+    tgCreateBtn: 'Create group', tgJoinTitle: 'Join “{g}”', tgJoinBtn: 'Join',
+    tgRandomTitle: 'Find a lunch buddy',
+    tgRandomIntro: 'Sign up for a time. Half an hour before, everyone signed up is put into random groups of 2-4, and your group shows up here.',
+    tgRandomBtn: 'Sign me up', tgSlotCount: '{n} signed up', tgSlotClosed: 'closed',
+    tgInPool: 'You are signed up for random lunch at {t}. Groups are made at {c} - come back here then.',
+    tgInPoolOff: 'Cancel', tgAlone: 'Nobody else signed up for random lunch at {t} today. Try again another day!',
+    tgRandomGroup: 'Random lunch - say hi to each other! 👋', tgOpenTag: 'open', tgPrivateTag: 'private',
+    tgShareHint: 'Share the link with the people you want to eat with.', tgGone: 'The group no longer exists - groups only last for today.',
+    tgFull: 'The group is full.', tgError: 'Something went wrong: {e}', tgClose: 'Close'
+  }
+};
+const ct = () => CUI[state.lang] || CUI.no;
+const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+const fill = (s, map) => Object.entries(map).reduce((a, [k, v]) => a.replaceAll('{' + k + '}', v), s);
+
+// ---- Skjer på Fornebu
+
+let eventsData = [];
+
+function evLabel(e) {
+  return (state.lang === 'en' && e.titleEn) ? e.titleEn : e.title;
+}
+
+function evTimeText(e) {
+  return e.time ? e.time + (e.endTime ? '–' + e.endTime : '') : '';
+}
+
+function evDateText(d, today) {
+  if (d === today) return ct().evToday;
+  const tomorrow = new Date(today + 'T12:00:00');
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (d === tomorrow.toLocaleDateString('sv-SE')) return ct().evTomorrow;
+  return new Date(d + 'T12:00:00').toLocaleDateString(state.lang === 'en' ? 'en-GB' : 'nb-NO', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function eventRow(e, showDate, today) {
+  const row = el(e.link ? 'a' : 'div', 'ev-row');
+  if (e.link) { row.href = e.link; row.target = '_blank'; row.rel = 'noopener'; row.onclick = () => track('hendelse'); }
+  row.appendChild(el('span', 'ev-emoji', e.emoji || '📅'));
+  const body = el('span', 'ev-body');
+  const head = el('span', 'ev-head');
+  let when = [showDate ? evDateText(e.date, today) : '', evTimeText(e)].filter(Boolean).join(' · ');
+  when = when.charAt(0).toUpperCase() + when.slice(1);
+  if (when) head.appendChild(el('span', 'ev-when', when));
+  head.appendChild(el('b', 'ev-title', evLabel(e)));
+  if (e.place) head.appendChild(el('span', 'ev-place', e.place));
+  body.appendChild(head);
+  if (e.desc) body.appendChild(el('span', 'ev-desc', e.desc));
+  row.appendChild(body);
+  return row;
+}
+
+function renderEvents() {
+  const strip = $('#todayEvents');
+  const box = $('#eventSection');
+  if (!strip || !box) return;
+  const today = todayIso();
+  // Bare det som ikke er over ennå (sluttid, ellers en time etter start)
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const over = e => {
+    const last = e.end || e.date;
+    if (last !== today) return last < today;
+    if (e.endTime) return nowMin > toMin(e.endTime);
+    return e.time ? nowMin > toMin(e.time) + 60 : false;
+  };
+  const upcoming = eventsData.filter(e => !over(e));
+  const todays = upcoming.filter(e => e.date <= today && (e.end || e.date) >= today);
+  strip.hidden = !todays.length;
+  strip.textContent = '';
+  todays.slice(0, 3).forEach(e => strip.appendChild(eventRow(e, false, today)));
+
+  // Seksjonen vises bare når noe er planlagt senere denne uka
+  const later = upcoming.filter(e => e.date > today);
+  box.hidden = !later.length;
+  $('#eventTitle').textContent = ct().evTitle;
+  const n = later.length;
+  $('#eventSummary').textContent = n === 1 ? ct().evOne : fill(ct().evWeek, { n });
+  const list = $('#eventList');
+  list.textContent = '';
+  later.forEach(e => list.appendChild(eventRow(e, true, today)));
+}
+
+async function loadEvents() {
+  try {
+    const r = await fetch('/api/events').then(x => x.json());
+    eventsData = r.events || [];
+  } catch (e) {
+    eventsData = [];
+  }
+  renderEvents();
+}
+
+(() => {
+  const box = $('#eventSection');
+  if (!box) return;
+  try { box.open = localStorage.getItem('lunsj-events') === 'open'; } catch (e) {}
+  box.addEventListener('toggle', () => {
+    try { localStorage.setItem('lunsj-events', box.open ? 'open' : 'closed'); } catch (e) {}
+  });
+})();
+
+// ---- Lunsj sammen
+
+const TG_PLACES = ['fresh4you', 'm', 'cafem', 'bakern'];
+// Lenken /?gruppe=id leses før writeUrl() rydder adressen
+const tg = { data: null, viewGroup: null, busy: false, shared: new URLSearchParams(location.search).get('gruppe'),
+  fromLink: location.hash === '#spis-sammen' }; // lenken fra Webex-morgenposten
+
+function myId() {
+  try {
+    let id = localStorage.getItem('lunsj-me');
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+      localStorage.setItem('lunsj-me', id);
+    }
+    return id;
+  } catch (e) {
+    return tg.tmpId || (tg.tmpId = Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
+  }
+}
+
+function myName() {
+  try { return localStorage.getItem('lunsj-name') || ''; } catch (e) { return ''; }
+}
+
+function saveName(n) {
+  try { localStorage.setItem('lunsj-name', n); } catch (e) {}
+}
+
+async function tgApi(path, body) {
+  const r = await fetch(path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ me: myId(), ...body })
+  } : undefined);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+  return data;
+}
+
+function groupLink(id) {
+  return location.origin + '/?gruppe=' + id;
+}
+
+function groupCard(g) {
+  const card = el('div', 'tg-group');
+  const head = el('div', 'tg-group-head');
+  head.appendChild(el('b', 'tg-group-name', g.name));
+  head.appendChild(el('span', 'tg-group-time', g.time));
+  head.appendChild(el('span', 'tg-tag', g.random ? '🎲' : g.open ? ct().tgOpenTag : ct().tgPrivateTag));
+  card.appendChild(head);
+  if (g.random) card.appendChild(el('p', 'tg-note', ct().tgRandomGroup));
+
+  const people = el('div', 'tg-people');
+  g.members.forEach(m => {
+    const chip = el('span', 'tg-person' + (m.mine ? ' is-me' : ''), m.name + (m.mine ? ` (${ct().tgYou})` : ''));
+    if (m.vote) {
+      const dot = el('span', 'dot');
+      dot.style.background = placeInfo(m.vote).color;
+      chip.prepend(dot);
+    }
+    people.appendChild(chip);
+  });
+  card.appendChild(people);
+
+  if (g.isMember) {
+    card.appendChild(el('div', 'tg-label', ct().tgVote));
+    const votes = el('div', 'tg-votes');
+    const mine = g.members.find(m => m.mine)?.vote || null;
+    TG_PLACES.forEach(id => {
+      const info = placeInfo(id);
+      const n = g.votes[id] || 0;
+      const b = el('button', 'tg-vote' + (mine === id ? ' is-mine' : '') + (g.winner === id ? ' is-winner' : ''));
+      b.type = 'button';
+      b.style.setProperty('--place', info.color);
+      b.appendChild(el('span', null, info.name));
+      if (n) b.appendChild(el('span', 'tg-count', String(n)));
+      b.onclick = () => groupAction(g.id, 'vote', { place: mine === id ? '' : id });
+      votes.appendChild(b);
+    });
+    card.appendChild(votes);
+    const result = g.winner ? fill(ct().tgWinner, { p: placeInfo(g.winner).name, t: g.time })
+      : g.tie ? ct().tgTie : ct().tgNoVotes;
+    card.appendChild(el('p', 'tg-result' + (g.winner ? ' is-win' : ''), result));
+
+    const actions = el('div', 'tg-actions');
+    if (!g.random) {
+      const share = el('button', 'btn btn-ghost btn-sm', ct().tgShare);
+      share.type = 'button';
+      share.onclick = async () => {
+        try { await navigator.clipboard.writeText(groupLink(g.id)); } catch (e) { prompt('', groupLink(g.id)); return; }
+        share.textContent = ct().tgCopied;
+        setTimeout(() => { share.textContent = ct().tgShare; }, 2000);
+      };
+      actions.appendChild(share);
+    }
+    const leave = el('button', 'btn btn-ghost btn-sm', ct().tgLeave);
+    leave.type = 'button';
+    leave.onclick = () => groupAction(g.id, 'leave', {});
+    actions.appendChild(leave);
+    card.appendChild(actions);
+  } else {
+    const join = el('button', 'btn btn-primary btn-sm', ct().tgJoin);
+    join.type = 'button';
+    join.onclick = () => openJoin(g);
+    card.appendChild(join);
+  }
+  return card;
+}
+
+// Knappen «Spis sammen» står ved siden av «Velg for meg». Den viser et tall
+// når du er med i en gruppe eller venter på tilfeldig lunsj.
+function renderTgButton() {
+  const btn = $('#tgBtn');
+  if (!btn) return;
+  btn.hidden = isWeekend() || !tg.data;
+  if (btn.hidden) return;
+  $('#tgBtnLabel').textContent = ct().tgBtn;
+  btn.title = ct().tgBtn;
+  btn.setAttribute('aria-label', ct().tgBtn);
+  const n = (tg.data.mine?.length || 0) + (tg.data.myPool ? 1 : 0);
+  const badge = $('#tgBtnBadge');
+  badge.hidden = !n;
+  badge.textContent = n;
+}
+
+/** Merke på lunsjkortet - bare for dem som er med i en gruppe som har valgt stedet. */
+function groupChip(placeId) {
+  if (!tg.data?.mine?.length || !showingToday()) return null;
+  const g = tg.data.mine.find(x => x.winner === placeId);
+  if (!g) return null;
+  const chip = el('button', 'tg-chip', fill(ct().tgChip, { g: g.name, t: g.time, n: g.members.length }));
+  chip.type = 'button';
+  chip.onclick = () => toggleTogether(true);
+  return chip;
+}
+
+function toggleTogether(open) {
+  const sec = $('#togetherSection');
+  if (!sec) return;
+  sec.hidden = !open;
+  $('#tgBackdrop').hidden = !open;
+  if (open) { track('spis_sammen'); renderTogether(); $('#tgClose').focus(); }
+  else $('#tgBtn')?.focus();
+}
+
+function renderTogether() {
+  renderTgButton();
+  const sec = $('#togetherSection');
+  if (!sec || !tg.data) return;
+  $('#tgTitle').textContent = ct().tgTitle;
+  $('#tgIntro').textContent = ct().tgIntro;
+  $('#tgCreateBtn').textContent = ct().tgCreate;
+  $('#tgRandomBtn').textContent = ct().tgRandom;
+
+  const body = $('#tgBody');
+  body.textContent = '';
+  const d = tg.data;
+  if (tg.gone) body.appendChild(el('p', 'tg-pool', ct().tgGone));
+  const mineIds = new Set(d.mine.map(g => g.id));
+  // En gruppe fra en delt lenke som man ikke er med i ennå
+  if (tg.viewGroup && !mineIds.has(tg.viewGroup.id)) body.appendChild(groupCard(tg.viewGroup));
+  d.mine.forEach(g => body.appendChild(groupCard(g)));
+
+  if (d.myPool) {
+    const slot = d.slots.find(s => s.time === d.myPool);
+    const p = el('div', 'tg-pool');
+    p.appendChild(el('span', null, '🎲 ' + fill(ct().tgInPool, { t: d.myPool, c: slot?.closesAt || '' })));
+    const off = el('button', 'btn btn-ghost btn-xs', ct().tgInPoolOff);
+    off.type = 'button';
+    off.onclick = async () => { await tgApi('/api/random', { slot: '' }); refreshTogether(); };
+    p.appendChild(off);
+    body.appendChild(p);
+  }
+  if (d.myAlone) body.appendChild(el('p', 'tg-pool', fill(ct().tgAlone, { t: d.myAlone })));
+
+  const others = d.open.filter(g => !g.isMember && g.id !== tg.viewGroup?.id);
+  if (others.length) {
+    body.appendChild(el('div', 'tg-label', ct().tgOpen));
+    const list = el('div', 'tg-open');
+    others.forEach(g => {
+      const row = el('div', 'tg-open-row');
+      row.appendChild(el('span', 'tg-group-time', g.time));
+      row.appendChild(el('b', null, g.name));
+      const names = g.members.map(m => m.name);
+      row.appendChild(el('span', 'tg-open-names', names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '')));
+      const join = el('button', 'btn btn-ghost btn-xs', ct().tgJoin);
+      join.type = 'button';
+      join.onclick = () => openJoin(g);
+      row.appendChild(join);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+}
+
+async function refreshTogether() {
+  try {
+    tg.data = await tgApi('/api/groups?me=' + encodeURIComponent(myId()));
+    const shared = tg.shared;
+    if (shared && !tg.data.mine.some(g => g.id === shared)) {
+      try { tg.viewGroup = await tgApi(`/api/groups/${encodeURIComponent(shared)}?me=${encodeURIComponent(myId())}`); }
+      catch (e) { tg.viewGroup = null; tg.gone = true; }
+    } else {
+      tg.viewGroup = null;
+    }
+  } catch (e) {
+    tg.data = null;
+  }
+  renderTogether();
+  // Kortene viser hvor gruppene dine skal spise
+  renderCanteens();
+  // Delt gruppelenke: åpne panelet med en gang (én gang)
+  if ((tg.shared || tg.fromLink) && !tg.openedShared && tg.data) { tg.openedShared = true; toggleTogether(true); }
+}
+
+async function groupAction(id, action, body) {
+  if (tg.busy) return;
+  tg.busy = true;
+  try {
+    await tgApi(`/api/groups/${encodeURIComponent(id)}/${action}`, body);
+    if (action === 'leave' && tg.shared === id) tg.shared = null;
+  } catch (e) {
+    alert(fill(ct().tgError, { e: e.message }));
+  }
+  tg.busy = false;
+  refreshTogether();
+}
+
+// ---- dialogen (lag gruppe / bli med / tilfeldig lunsj)
+
+const grpModal = $('#grpModal');
+
+function toggleGrpModal(open) {
+  if (!grpModal) return;
+  grpModal.hidden = !open;
+  $('#grpBackdrop').hidden = !open;
+}
+
+function modalForm(title, fields, submitLabel, onSubmit) {
+  $('#grpModalTitle').textContent = title;
+  const body = $('#grpModalBody');
+  body.textContent = '';
+  const form = el('form', 'grp-form');
+  fields.forEach(f => form.appendChild(f));
+  const status = el('p', 'grp-status');
+  const btn = el('button', 'btn btn-primary btn-block', submitLabel);
+  btn.type = 'submit';
+  form.appendChild(btn);
+  form.appendChild(status);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    btn.disabled = true;
+    status.textContent = '';
+    try {
+      await onSubmit();
+      toggleGrpModal(false);
+      refreshTogether();
+    } catch (err) {
+      status.textContent = err.message;
+    }
+    btn.disabled = false;
+  };
+  body.appendChild(form);
+  toggleGrpModal(true);
+  form.querySelector('input')?.focus();
+}
+
+function field(label, input, hint) {
+  const f = el('div', 'field');
+  const l = el('label', null, label);
+  if (input.id) l.htmlFor = input.id;
+  f.appendChild(l);
+  f.appendChild(input);
+  if (hint) f.appendChild(el('span', 'push-fav-hint', hint));
+  return f;
+}
+
+function nameInput() {
+  const i = el('input', 'input');
+  i.id = 'grpName';
+  i.maxLength = 40;
+  i.required = true;
+  i.autocomplete = 'given-name';
+  i.value = myName();
+  return i;
+}
+
+function timeOptions(select, from = 10 * 60 + 30, to = 13 * 60 + 30) {
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  let selected = false;
+  for (let m = from; m <= to; m += 15) {
+    const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const o = el('option', null, v);
+    o.value = v;
+    if (!selected && m >= Math.max(nowMin + 15, 11 * 60 + 30)) { o.selected = true; selected = true; }
+    select.appendChild(o);
+  }
+}
+
+function openCreate() {
+  track('gruppe_dialog');
+  const name = nameInput();
+  const group = el('input', 'input');
+  group.id = 'grpGroup';
+  group.maxLength = 50;
+  group.placeholder = ct().tgGroupPh;
+  const time = el('select', 'input');
+  time.id = 'grpTime';
+  timeOptions(time);
+  const open = el('label', 'push-only');
+  const cb = el('input');
+  cb.type = 'checkbox';
+  cb.id = 'grpOpen';
+  open.appendChild(cb);
+  open.appendChild(el('span', null, ct().tgOpenCheck));
+  modalForm(ct().tgCreate, [
+    field(ct().tgYourName, name, ct().tgNameHint), field(ct().tgGroupName, group), field(ct().tgTime, time), open
+  ], ct().tgCreateBtn, async () => {
+    saveName(name.value.trim());
+    const g = await tgApi('/api/groups', { name: name.value, group: group.value, time: time.value, open: cb.checked });
+    try { await navigator.clipboard.writeText(groupLink(g.id)); } catch (e) {}
+  });
+}
+
+function openJoin(g) {
+  const name = nameInput();
+  modalForm(fill(ct().tgJoinTitle, { g: g.name }), [field(ct().tgYourName, name, ct().tgNameHint)], ct().tgJoinBtn, async () => {
+    saveName(name.value.trim());
+    await tgApi(`/api/groups/${encodeURIComponent(g.id)}/join`, { name: name.value });
+  });
+}
+
+function openRandom() {
+  track('tilfeldig_dialog');
+  const name = nameInput();
+  const slots = el('div', 'tg-slots');
+  let chosen = null;
+  (tg.data?.slots || []).forEach(s => {
+    const b = el('button', 'tg-slot');
+    b.type = 'button';
+    b.disabled = s.closed;
+    b.appendChild(el('b', null, s.time));
+    b.appendChild(el('span', null, s.closed ? ct().tgSlotClosed : fill(ct().tgSlotCount, { n: s.count })));
+    b.onclick = () => {
+      chosen = s.time;
+      slots.querySelectorAll('.tg-slot').forEach(x => x.classList.toggle('is-on', x === b));
+    };
+    if (!s.closed && !chosen) { chosen = s.time; b.classList.add('is-on'); }
+    slots.appendChild(b);
+  });
+  const intro = el('p', 'tg-note', ct().tgRandomIntro);
+  modalForm(ct().tgRandomTitle, [intro, field(ct().tgYourName, name, ct().tgNameHint), slots], ct().tgRandomBtn, async () => {
+    if (!chosen) throw new Error(ct().tgSlotClosed);
+    saveName(name.value.trim());
+    await tgApi('/api/random', { slot: chosen, name: name.value });
+  });
+}
+
+if (grpModal) {
+  $('#tgBtn').onclick = () => toggleTogether(true);
+  $('#tgClose').onclick = () => toggleTogether(false);
+  $('#tgBackdrop').onclick = () => toggleTogether(false);
+  $('#togetherSection').addEventListener('keydown', e => {
+    if (e.key === 'Escape' && grpModal.hidden) toggleTogether(false);
+  });
+  $('#tgCreateBtn').onclick = openCreate;
+  $('#tgRandomBtn').onclick = openRandom;
+  $('#grpClose').onclick = () => toggleGrpModal(false);
+  $('#grpBackdrop').onclick = () => toggleGrpModal(false);
+  grpModal.addEventListener('keydown', e => { if (e.key === 'Escape') toggleGrpModal(false); });
+  // Hold stemmene oppdatert mens siden er åpen
+  setInterval(() => { if (!document.hidden && tg.data) refreshTogether(); }, 30000);
+}
 
 // ------------------------------------------------------------------ voting
 
@@ -1966,14 +2499,47 @@ const SEASON_FX = {
   jul: { count: 22 }
 };
 
+// Været på Fornebu (data-weather fra serveren) bestemmer hva som faller:
+// regn gir regndråper, snø gir snø, sludd litt av begge, og sol gir en varm
+// glød i hjørnet i stedet for snø. Overskyet: sesongens vanlige pynt.
+const WEATHER_FX = {
+  rain: { count: 34, kind: 'drop' },
+  snow: { count: 22 },
+  sleet: { count: 26, mix: true },
+  sun: { sun: true }
+};
+
+function weatherFx(season) {
+  const wx = WEATHER_FX[document.documentElement.dataset.weather];
+  const base = season ? SEASON_FX[season] : null;
+  if (!wx) return base;
+  if (wx.sun) {
+    // Sol: behold løv om høsten, men ingen snø som faller fra klar himmel
+    return { ...(base?.glyphs ? base : { count: 0 }), sun: true };
+  }
+  return wx;
+}
+
 function renderSeasonFx() {
   document.querySelector('.season-fx')?.remove();
   const season = document.documentElement.dataset.season;
-  const fx = SEASON_FX[season];
+  const fx = weatherFx(season);
   if (!fx) return;
   const layer = el('div', 'season-fx');
   layer.setAttribute('aria-hidden', 'true');
+  if (fx.sun) layer.appendChild(el('span', 'sun-glow'));
   for (let i = 0; i < fx.count; i++) {
+    const drop = fx.kind === 'drop' || (fx.mix && i % 2 === 0);
+    if (drop) {
+      const d = el('i', 'drop');
+      d.style.left = (Math.random() * 100).toFixed(1) + '%';
+      d.style.setProperty('--size', (14 + Math.random() * 14).toFixed(0) + 'px');
+      d.style.setProperty('--drift', (-10 - Math.random() * 20).toFixed(0) + 'px');
+      d.style.animationDuration = (1.4 + Math.random() * 1.2).toFixed(2) + 's';
+      d.style.animationDelay = (-Math.random() * 3).toFixed(2) + 's';
+      layer.appendChild(d);
+      continue;
+    }
     const p = el('i', fx.glyphs ? 'leaf' : 'flake');
     if (fx.glyphs) p.textContent = fx.glyphs[i % fx.glyphs.length];
     const size = fx.glyphs ? 12 + Math.random() * 8 : 3 + Math.random() * 4;
@@ -1988,32 +2554,69 @@ function renderSeasonFx() {
 }
 
 const seasonBtn = $('#seasonToggle');
+const fxMenu = $('#fxMenu');
+const WEATHER_ICON = { rain: '🌧️', snow: '❄️', sleet: '🌨️', sun: '☀️', cloud: '☁️' };
 
+// Knappen i menylinjen åpner en liten meny med to brytere: sesongpynt og vær.
+// Hver lagres for seg i nettleseren (lunsj-season / lunsj-weather).
 function syncSeasonBtn() {
-  const avail = document.documentElement.dataset.seasonAvail;
   if (!seasonBtn) return;
-  seasonBtn.hidden = !avail;
-  if (!avail) return;
-  const on = !!document.documentElement.dataset.season;
-  seasonBtn.querySelector('.season-ico').textContent = SEASON_ICON[avail] || '✨';
-  seasonBtn.classList.toggle('is-off', !on);
-  const label = on ? t().seasonOff : t().seasonOn;
-  seasonBtn.title = label;
-  seasonBtn.setAttribute('aria-label', label);
-  seasonBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const root = document.documentElement;
+  const seasonAvail = root.dataset.seasonAvail;
+  const wxAvail = root.dataset.weatherAvail;
+  seasonBtn.hidden = !seasonAvail && !wxAvail;
+  if (seasonBtn.hidden) return;
+  const seasonOn = !!root.dataset.season;
+  const wxOn = !!root.dataset.weather;
+  seasonBtn.querySelector('.season-ico').textContent =
+    (seasonAvail ? SEASON_ICON[seasonAvail] : WEATHER_ICON[wxAvail]) || '✨';
+  seasonBtn.classList.toggle('is-off', !seasonOn && !wxOn);
+  seasonBtn.title = t().fxButton;
+  seasonBtn.setAttribute('aria-label', t().fxButton);
+
+  $('#fxSeasonRow').hidden = !seasonAvail;
+  $('#fxSeasonIco').textContent = SEASON_ICON[seasonAvail] || '';
+  $('#fxSeasonLabel').textContent = t().fxSeason;
+  $('#fxSeason').checked = seasonOn;
+  $('#fxWeatherRow').hidden = !wxAvail;
+  $('#fxWeatherIco').textContent = WEATHER_ICON[wxAvail] || '';
+  $('#fxWeatherLabel').textContent = t().fxWeather + (wxAvail ? ' (' + t().fxWeatherNames[wxAvail] + ')' : '');
+  $('#fxWeather').checked = wxOn;
+  $('#fxNote').textContent = t().fxNote;
 }
 
-if (seasonBtn) {
-  seasonBtn.onclick = () => {
-    const root = document.documentElement;
-    const on = !!root.dataset.season;
-    track(on ? 'sesong_av' : 'sesong_pa');
-    if (on) delete root.dataset.season;
-    else root.dataset.season = root.dataset.seasonAvail;
-    try { localStorage.setItem('lunsj-season', on ? 'off' : 'on'); } catch (e) {}
-    renderSeasonFx();
-    syncSeasonBtn();
-  };
+function toggleFxMenu(open) {
+  if (!fxMenu) return;
+  fxMenu.hidden = !open;
+  seasonBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) syncSeasonBtn();
+}
+
+function setFx(kind, on) {
+  const root = document.documentElement;
+  if (kind === 'season') {
+    if (on) root.dataset.season = root.dataset.seasonAvail;
+    else delete root.dataset.season;
+    track(on ? 'sesong_pa' : 'sesong_av');
+  } else {
+    if (on) root.dataset.weather = root.dataset.weatherAvail;
+    else delete root.dataset.weather;
+    track(on ? 'vaer_pa' : 'vaer_av');
+  }
+  try { localStorage.setItem(kind === 'season' ? 'lunsj-season' : 'lunsj-weather', on ? 'on' : 'off'); } catch (e) {}
+  renderSeasonFx();
+  syncSeasonBtn();
+}
+
+if (seasonBtn && fxMenu) {
+  seasonBtn.onclick = e => { e.stopPropagation(); toggleFxMenu(fxMenu.hidden); };
+  $('#fxSeason').onchange = e => setFx('season', e.target.checked);
+  $('#fxWeather').onchange = e => setFx('weather', e.target.checked);
+  fxMenu.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => { if (!fxMenu.hidden) toggleFxMenu(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !fxMenu.hidden) { toggleFxMenu(false); seasonBtn.focus(); }
+  });
 }
 
 // ------------------------------------------------------------------ push
@@ -2241,6 +2844,8 @@ async function boot() {
   loadTraffic();
   loadBanner();
   loadTip();
+  loadEvents();
+  refreshTogether();
   renderSeasonFx();
   initPush();
 }

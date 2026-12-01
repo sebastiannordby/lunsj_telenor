@@ -21,10 +21,15 @@
       : window.matchMedia('(prefers-color-scheme: dark)').matches;
     if (dark) document.documentElement.dataset.theme = 'dark';
     // Sesongpynt settes av serveren; brukeren kan ha skrudd den av
-    var root = document.documentElement, season = root.dataset.season;
+    var root = document.documentElement, season = root.dataset.season, wx = root.dataset.weather;
     if (season) {
       root.dataset.seasonAvail = season;
       try { if (localStorage.getItem('lunsj-season') === 'off') delete root.dataset.season; } catch (e) {}
+    }
+    // Værpynt (regn, snø, sol) kan skrus av for seg
+    if (wx) {
+      root.dataset.weatherAvail = wx;
+      try { if (localStorage.getItem('lunsj-weather') === 'off') delete root.dataset.weather; } catch (e) {}
     }
   })();
 </script>
@@ -42,9 +47,25 @@
     <button type="button" class="btn btn-ghost btn-sm" data-lang="no">NOR</button>
     <button type="button" class="btn btn-ghost btn-sm" data-lang="en">ENG</button>
   </div>
-  <button type="button" class="btn btn-ghost btn-sm btn-icon-only season-toggle" id="seasonToggle" hidden>
-    <span class="season-ico" aria-hidden="true"></span>
-  </button>
+  <div class="fx-menu-wrap">
+    <button type="button" class="btn btn-ghost btn-sm btn-icon-only season-toggle" id="seasonToggle"
+            aria-haspopup="true" aria-expanded="false" aria-controls="fxMenu" hidden>
+      <span class="season-ico" aria-hidden="true"></span>
+    </button>
+    <div class="fx-menu" id="fxMenu" role="menu" hidden>
+      <label class="fx-row" id="fxSeasonRow">
+        <span class="fx-ico" id="fxSeasonIco"></span>
+        <span class="fx-label" id="fxSeasonLabel"></span>
+        <input type="checkbox" class="fx-switch" id="fxSeason" role="menuitemcheckbox">
+      </label>
+      <label class="fx-row" id="fxWeatherRow">
+        <span class="fx-ico" id="fxWeatherIco"></span>
+        <span class="fx-label" id="fxWeatherLabel"></span>
+        <input type="checkbox" class="fx-switch" id="fxWeather" role="menuitemcheckbox">
+      </label>
+      <p class="fx-note" id="fxNote"></p>
+    </div>
+  </div>
   <button type="button" class="btn btn-ghost btn-sm btn-icon-only" id="themeToggle">
     <svg viewBox="0 0 24 24" class="ico-16 ico-moon"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
     <svg viewBox="0 0 24 24" class="ico-16 ico-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>
@@ -72,6 +93,8 @@
     <p class="lede" data-t="sub"></p>
   </header>
 
+  <div class="today-events" id="todayEvents" hidden></div>
+
   <div class="day-row">
     <div class="day-group" id="weekTabs"></div>
   </div>
@@ -82,6 +105,11 @@
       <span data-t="allergyToggle"></span>
     </button>
     <div class="day-tools">
+      <button type="button" class="btn btn-ghost btn-sm icon-btn tg-btn" id="tgBtn" hidden>
+        <span aria-hidden="true">👥</span>
+        <span id="tgBtnLabel">Spis sammen</span>
+        <span class="tg-btn-badge" id="tgBtnBadge" hidden></span>
+      </button>
       <button type="button" class="btn btn-ghost btn-sm icon-btn" id="wheelBtn">
         <svg viewBox="0 0 24 24" class="ico-14"><circle cx="12" cy="12" r="9"/><path d="M12 3v9"/><path d="m20 16-8-4"/><path d="m4 16 8-4"/></svg>
         <span data-t="wheelBtn"></span>
@@ -126,6 +154,7 @@
 
   <p class="lunch-tip" id="lunchTip" hidden></p>
 
+
   <details class="cafe-section" id="cafeSection">
     <summary class="cafe-head">
       <span class="cafe-head-ico" aria-hidden="true">☕</span>
@@ -134,6 +163,16 @@
       <svg viewBox="0 0 24 24" class="ico-16 cafe-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </summary>
     <div class="cafe-grid" id="cafeGrid"></div>
+  </details>
+
+  <details class="cafe-section event-section" id="eventSection" hidden>
+    <summary class="cafe-head">
+      <span class="cafe-head-ico" aria-hidden="true">📅</span>
+      <span class="cafe-head-title" id="eventTitle">Skjer på Fornebu</span>
+      <span class="cafe-head-sum" id="eventSummary"></span>
+      <svg viewBox="0 0 24 24" class="ico-16 cafe-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="event-list" id="eventList"></div>
   </details>
 
   <div class="card elev-sm map-card">
@@ -251,6 +290,30 @@
 </div>
 
 <div class="about-backdrop" id="pushBackdrop" hidden></div>
+
+<div class="about-backdrop tg-backdrop" id="tgBackdrop" hidden></div>
+<aside class="tg-panel" id="togetherSection" role="dialog" aria-modal="true" aria-labelledby="tgTitle" hidden>
+  <div class="tg-panel-head">
+    <span aria-hidden="true">👥</span>
+    <h2 class="together-title" id="tgTitle">Spis sammen</h2>
+    <button type="button" class="btn btn-ghost btn-xs" id="tgClose" aria-label="Lukk">×</button>
+  </div>
+  <p class="together-intro" id="tgIntro"></p>
+  <div class="together-actions">
+    <button type="button" class="btn btn-primary btn-sm" id="tgCreateBtn">Lag gruppe</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="tgRandomBtn">Finn lunsjpartner</button>
+  </div>
+  <div class="together-body" id="tgBody"></div>
+</aside>
+
+<div class="about-backdrop" id="grpBackdrop" hidden></div>
+<div class="about-modal grp-modal" id="grpModal" role="dialog" aria-modal="true" aria-labelledby="grpModalTitle" hidden>
+  <div class="about-head">
+    <div class="fb-title" id="grpModalTitle"></div>
+    <button type="button" class="btn btn-ghost btn-xs" id="grpClose" aria-label="Lukk">×</button>
+  </div>
+  <div id="grpModalBody"></div>
+</div>
 
 <div class="about-backdrop" id="searchBackdrop" hidden></div>
 <div class="about-modal search-modal" id="searchModal" role="dialog" aria-modal="true" aria-labelledby="searchTitle" hidden>

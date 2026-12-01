@@ -161,6 +161,46 @@ def is_day_header(text: str) -> tuple[int, str] | None:
     return None
 
 
+# Allergener skrevet med ord: "Allergener: Gluten, melk" / "Allergens: Milk".
+# Bakern skriver dem slik (des. 2026). Navn -> kode (samme 1-14 som tabellen).
+ALLERGEN_WORDS = {
+    1: ["egg"],
+    2: ["fisk", "fish"],
+    3: ["gluten", "hvete", "wheat", "bygg", "barley", "rug", "rye", "havre", "oats", "spelt"],
+    4: ["melk", "milk", "laktose", "lactose", "melkeprotein"],
+    5: ["nøtter", "notter", "nøtt", "nuts", "nut", "tree nuts", "mandler", "almonds", "hasselnøtter", "valnøtter"],
+    6: ["peanøtter", "peanøtt", "peanotter", "peanuts", "peanut"],
+    7: ["selleri", "celery"],
+    8: ["sennep", "mustard"],
+    9: ["sesam", "sesamfrø", "sesamfro", "sesame", "sesame seed", "sesame seeds"],
+    10: ["skalldyr", "krepsdyr", "shellfish", "crustaceans"],
+    11: ["soya", "soja", "soy", "soybeans"],
+    12: ["sulfitt", "sulfitter", "sulfites", "sulphites", "svoveldioksid"],
+    13: ["bløtdyr", "blotdyr", "molluscs", "mollusks"],
+    14: ["lupin", "lupine", "lupiner"],
+}
+WORD_TO_CODE = {w: c for c, ws in ALLERGEN_WORDS.items() for w in ws}
+ALLERGEN_PREFIX_RE = re.compile(r"^(?:allergener|allergens|allergen)\b\s*:?\s*(?P<rest>.*)$", re.IGNORECASE)
+
+
+def parse_allergen_list(text: str) -> tuple[list[int], bool]:
+    """Tall og/eller allergennavn -> (koder, alt_gjenkjent).
+    "Gluten, melk" -> ([3, 4], True), "3,4" -> ([3, 4], True)."""
+    tokens = [t.strip(" .()").lower() for t in re.split(r",|/|;|&|\bog\b|\band\b", text)]
+    tokens = [t for t in tokens if t]
+    codes, known = [], True
+    for t in tokens:
+        if t.isdigit() and 1 <= int(t) <= 14:
+            codes.append(int(t))
+        elif t in WORD_TO_CODE:
+            codes.append(WORD_TO_CODE[t])
+        elif t.rstrip("s") in WORD_TO_CODE:
+            codes.append(WORD_TO_CODE[t.rstrip("s")])
+        else:
+            known = False
+    return sorted(set(codes)), known and bool(tokens)
+
+
 def is_allergen_legend(text: str) -> bool:
     return text.lower().startswith(("allergener", "allergens", "allergen"))
 
@@ -188,7 +228,19 @@ def parse_week(html: str) -> dict[str, dict[int, list[str]]]:
         if header:
             current_day, current_lang = header
             continue
-        if is_allergen_legend(text) or current_day is None:
+        if current_day is None:
+            continue
+        # "Allergener: Gluten, melk" under en rett: koble kodene til den
+        m = ALLERGEN_PREFIX_RE.match(text)
+        if m:
+            found, _ = parse_allergen_list(m.group("rest"))
+            if len(found) > 6:
+                found = []  # en hel liste er forklaringen, ikke en rett
+            if found and codes[current_lang][current_day]:
+                last = codes[current_lang][current_day][-1]
+                codes[current_lang][current_day][-1] = sorted(set(last) | set(found))
+            continue
+        if is_allergen_legend(text):
             continue
 
         name, dish_codes = split_trailing_codes(text)

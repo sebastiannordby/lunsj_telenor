@@ -73,6 +73,46 @@ EN_HEADER_RE = re.compile(r"^today'?s\s+(lunch|dinner|menu|meal)", re.IGNORECASE
 # "Allergener: 3,4" ELLER "Allergener:" uten tall
 ALLERGEN_LINE_RE = re.compile(r"^(?:allergener|allergens)\s*:?\s*(?P<codes>[\d,\s]*)$", re.IGNORECASE)
 
+# Allergener skrevet med ord: "Allergener: Gluten, melk" / "Allergens: Milk".
+# Bakern skriver dem slik (des. 2026). Navn -> kode (samme 1-14 som tabellen).
+ALLERGEN_WORDS = {
+    1: ["egg"],
+    2: ["fisk", "fish"],
+    3: ["gluten", "hvete", "wheat", "bygg", "barley", "rug", "rye", "havre", "oats", "spelt"],
+    4: ["melk", "milk", "laktose", "lactose", "melkeprotein"],
+    5: ["nøtter", "notter", "nøtt", "nuts", "nut", "tree nuts", "mandler", "almonds", "hasselnøtter", "valnøtter"],
+    6: ["peanøtter", "peanøtt", "peanotter", "peanuts", "peanut"],
+    7: ["selleri", "celery"],
+    8: ["sennep", "mustard"],
+    9: ["sesam", "sesamfrø", "sesamfro", "sesame", "sesame seed", "sesame seeds"],
+    10: ["skalldyr", "krepsdyr", "shellfish", "crustaceans"],
+    11: ["soya", "soja", "soy", "soybeans"],
+    12: ["sulfitt", "sulfitter", "sulfites", "sulphites", "svoveldioksid"],
+    13: ["bløtdyr", "blotdyr", "molluscs", "mollusks"],
+    14: ["lupin", "lupine", "lupiner"],
+}
+WORD_TO_CODE = {w: c for c, ws in ALLERGEN_WORDS.items() for w in ws}
+ALLERGEN_PREFIX_RE = re.compile(r"^(?:allergener|allergens|allergen)\b\s*:?\s*(?P<rest>.*)$", re.IGNORECASE)
+
+
+def parse_allergen_list(text: str) -> tuple[list[int], bool]:
+    """Tall og/eller allergennavn -> (koder, alt_gjenkjent).
+    "Gluten, melk" -> ([3, 4], True), "3,4" -> ([3, 4], True)."""
+    tokens = [t.strip(" .()").lower() for t in re.split(r",|/|;|&|\bog\b|\band\b", text)]
+    tokens = [t for t in tokens if t]
+    codes, known = [], True
+    for t in tokens:
+        if t.isdigit() and 1 <= int(t) <= 14:
+            codes.append(int(t))
+        elif t in WORD_TO_CODE:
+            codes.append(WORD_TO_CODE[t])
+        elif t.rstrip("s") in WORD_TO_CODE:
+            codes.append(WORD_TO_CODE[t.rstrip("s")])
+        else:
+            known = False
+    return sorted(set(codes)), known and bool(tokens)
+
+
 # Allergen-forklaringstabellen ligger nederst, og hver celle er sin egen
 # tekstnode ("1", "Egg", "5", "Notter/Nuts", ...). Forste bare tall 1-14
 # markerer at vi er inne i tabellen - alt etter det ignoreres.
@@ -168,6 +208,7 @@ def parse_dagens(html: str) -> dict[str, list[tuple[str, list[int]]]]:
     result = {"no": [], "en": []}
     current_lang = None
     in_legend = False
+    pending_allergens = False
 
     for text in texts:
         if BARE_NUMBER_RE.match(text):
@@ -185,13 +226,25 @@ def parse_dagens(html: str) -> dict[str, list[tuple[str, list[int]]]]:
         if current_lang is None:
             continue
 
-        m = ALLERGEN_LINE_RE.match(text)
+        # "Allergener: 3,4" / "Allergener: Gluten, melk" hører til retten over.
+        # Står "Allergener:" alene, kan navnene komme i neste tekstnode.
+        m = ALLERGEN_PREFIX_RE.match(text)
         if m:
-            codes = [int(c) for c in re.findall(r"\d+", m.group("codes") or "")]
+            codes, _ = parse_allergen_list(m.group("rest"))
+            if len(codes) > 6:
+                codes = []  # en hel liste er forklaringen, ikke en rett
             if codes and result[current_lang]:
-                name, _ = result[current_lang][-1]
-                result[current_lang][-1] = (name, codes)
-            continue      # tom "Allergener:"-linje droppes ogsaa her
+                name, old = result[current_lang][-1]
+                result[current_lang][-1] = (name, sorted(set(old) | set(codes)))
+            pending_allergens = not m.group("rest").strip()
+            continue
+        if pending_allergens:
+            pending_allergens = False
+            codes, all_known = parse_allergen_list(text)
+            if all_known and result[current_lang]:
+                name, old = result[current_lang][-1]
+                result[current_lang][-1] = (name, sorted(set(old) | set(codes)))
+                continue
 
         name, codes = split_trailing_codes(text)
         if len(name) < 2:

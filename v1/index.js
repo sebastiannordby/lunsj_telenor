@@ -221,11 +221,17 @@ async function assetStamp() {
 }
 
 async function sendPage(res, file, script) {
-  const [html, v, season] = await Promise.all([
+  const [html, v, season, wx, theme] = await Promise.all([
     fs.readFile(path.join(PUBLIC_DIR, file), 'utf-8'),
     assetStamp(),
-    file === 'index.html' ? currentSeason() : null
+    file === 'index.html' ? currentSeason() : null,
+    file === 'index.html' ? weatherKind().catch(() => null) : null,
+    file === 'index.html' ? readTheme() : null
   ]);
+  // Sesongen styrer pynten, været hva som faller (snø, regn) eller om sola
+  // skinner. Brukeren kan skru av hver for seg; «Av» i admin skrur av begge.
+  const showWx = wx && theme?.mode !== 'off';
+  const htmlAttrs = (season ? ` data-season="${season}"` : '') + (showWx ? ` data-weather="${wx}"` : '');
   res.set('Cache-Control', 'no-cache, must-revalidate');
   res.type('text/html; charset=utf-8').send(
     html
@@ -233,7 +239,7 @@ async function sendPage(res, file, script) {
       .replaceAll('__CONTACT_EMAIL__', encodeURIComponent(CONTACT_EMAIL).replace(/%40/g, '@'))
       .replace('__AUTHOR_NAME__', escAttr(AUTHOR_NAME))
       // Sesongtema på forsiden - satt før første opptegning, ingen blink
-      .replace('<html lang="no">', season ? `<html lang="no" data-season="${season}">` : '<html lang="no">')
+      .replace('<html lang="no">', `<html lang="no"${htmlAttrs}>`)
       // Godtar både "/styles.css" og "styles.css" - forhåndsvisning bruker
       // relative stier, serveren bryr seg ikke, men stemplet må treffe begge.
       .replace(/href="\/?styles\.css"/, `href="styles.css?v=${v}"`)
@@ -265,11 +271,11 @@ const PYTHON_BIN = process.env.PYTHON_BIN
 
 console.log(`Bruker Python: ${PYTHON_BIN}`);
 
-function runPython(args, { timeout = 120000 } = {}) {
+function runPython(args, { timeout = 120000, trigger = 'admin' } = {}) {
   return new Promise((resolve, reject) => {
     const python = spawn(PYTHON_BIN, args, {
       cwd: __dirname,
-      env: { ...process.env, LUNSJ_TRIGGER: 'admin' }   // runlog.py skiller admin fra cron
+      env: { ...process.env, LUNSJ_TRIGGER: trigger }   // runlog.py skiller admin, server og cron
     });
     let out = '';
     let err = '';
@@ -898,7 +904,8 @@ const RUNS_FILE = path.join(__dirname, 'runs.json');
 const SCRIPTS = [
   { script: 'scrape_dagens_menu.py', label: 'Dagsmeny (lunsj)', maxAgeH: 2, weekdayMorning: true },
   { script: 'scrape_ukens_menu.py', label: 'Ukesmenyer og middag', maxAgeH: 26 },
-  { script: 'build_menu_json.py', label: 'Bygg menu.json', maxAgeH: 2, weekdayMorning: true }
+  { script: 'build_menu_json.py', label: 'Bygg menu.json', maxAgeH: 2, weekdayMorning: true },
+  { script: 'scrape_events.py', label: 'Arrangementer (Synergy)', maxAgeH: 30 }
 ];
 
 async function readRuns() {
@@ -1013,10 +1020,108 @@ async function readTheme() {
   return { mode: 'auto' };
 }
 
+// ---- været på Fornebu (MET Norway / yr)
+//
+// I «auto» følger temaet også været: snør eller sludder det på Fornebu i dag
+// (07-17), blir det vintertema selv om kalenderen sier høst - eller ingen
+// sesong, som en snørik mars. Jul, påske og 17. mai beholdes uansett vær.
+// Er det meldt snø én gang i løpet av dagen, holdes vintertemaet resten av
+// dagen, så det ikke hopper fram og tilbake.
+//
+// Data fra api.met.no (gratis, krever User-Agent med kontaktinfo). Hentes
+// hvert 30. minutt med If-Modified-Since, slik vilkårene deres ber om.
+
+const WEATHER_FILE = path.join(__dirname, 'weather.json');
+const WEATHER_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=59.8975&lon=10.6280';
+const WEATHER_UA = `lunsjmeny-fornebu/1.0 (+https://lunsj.regrettable.solutions${CONTACT_EMAIL ? '; ' + CONTACT_EMAIL : ''})`;
+const SNOWY = /snow|sleet/;
+let weather = null; // { date, snowToday, snowFrom, now: { symbol, temp, time }, lastModified, fetched }
+
+const WEATHER_TEXT = {
+  clearsky: 'klarvær', fair: 'lettskyet', partlycloudy: 'delvis skyet', cloudy: 'skyet', fog: 'tåke',
+  rain: 'regn', lightrain: 'lett regn', heavyrain: 'kraftig regn', rainshowers: 'regnbyger',
+  lightrainshowers: 'lette regnbyger', heavyrainshowers: 'kraftige regnbyger',
+  sleet: 'sludd', lightsleet: 'lett sludd', heavysleet: 'kraftig sludd', sleetshowers: 'sluddbyger',
+  lightsleetshowers: 'lette sluddbyger', heavysleetshowers: 'kraftige sluddbyger',
+  snow: 'snø', lightsnow: 'lett snø', heavysnow: 'kraftig snø', snowshowers: 'snøbyger',
+  lightsnowshowers: 'lette snøbyger', heavysnowshowers: 'kraftige snøbyger'
+};
+const weatherText = symbol => {
+  const base = String(symbol || '').replace(/_(day|night|polartwilight)$/, '').replace(/andthunder$/, '');
+  return WEATHER_TEXT[base] || base || 'ukjent';
+};
+
+async function loadWeather() {
+  if (weather) return weather;
+  try { weather = JSON.parse(await fs.readFile(WEATHER_FILE, 'utf-8')); } catch { weather = {}; }
+  return weather;
+}
+
+async function updateWeather() {
+  const w = await loadWeather();
+  const today = todayKey();
+  if (w.date !== today) Object.assign(w, { date: today, snowToday: false, snowFrom: null });
+  const headers = { 'User-Agent': WEATHER_UA, Accept: 'application/json' };
+  if (w.lastModified && w.date === today && w.now) headers['If-Modified-Since'] = w.lastModified;
+  const res = await fetch(WEATHER_URL, { headers, signal: AbortSignal.timeout(10000) });
+  w.fetched = new Date().toISOString();
+  if (res.status === 304) return w;
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  w.lastModified = res.headers.get('last-modified') || null;
+  const series = (await res.json())?.properties?.timeseries || [];
+
+  const first = series[0];
+  if (first) {
+    w.now = {
+      symbol: first.data?.next_1_hours?.summary?.symbol_code || null,
+      temp: first.data?.instant?.details?.air_temperature ?? null,
+      time: first.time
+    };
+  }
+  // Snø eller sludd i dagens arbeidstid (07-17, norsk tid)?
+  for (const ts of series) {
+    const when = new Date(ts.time);
+    if (when.toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' }) !== today) continue;
+    const hour = Number(when.toLocaleString('en-GB', { timeZone: 'Europe/Oslo', hour: '2-digit', hour12: false })) % 24;
+    if (hour < 7 || hour > 17) continue;
+    const sym = ts.data?.next_1_hours?.summary?.symbol_code || '';
+    if (SNOWY.test(sym) && !w.snowToday) {
+      w.snowToday = true;
+      w.snowFrom = `${String(hour).padStart(2, '0')}:00 (${weatherText(sym)})`;
+    }
+  }
+  await fs.writeFile(WEATHER_FILE, JSON.stringify(w, null, 1), 'utf-8');
+  return w;
+}
+
+const refreshWeather = () => updateWeather().catch(e => console.error('Værdata feilet:', e.message));
+setInterval(refreshWeather, 30 * 60 * 1000);
+setTimeout(refreshWeather, 5000);
+
+/** Været akkurat nå som én av: snow, sleet, rain, sun, cloud (null hvis ukjent/gammelt). */
+async function weatherKind() {
+  const w = await loadWeather();
+  if (!w?.now?.symbol || !w.fetched || Date.now() - new Date(w.fetched).getTime() > 3 * 3600 * 1000) return null;
+  const s = w.now.symbol;
+  if (/sleet/.test(s)) return 'sleet';
+  if (/snow/.test(s)) return 'snow';
+  if (/rain|drizzle/.test(s)) return 'rain';
+  if (/^(clearsky|fair)/.test(s)) return 'sun';
+  return 'cloud';
+}
+
+/** Sesong etter dato, justert for været i dag. */
+async function autoSeasonNow() {
+  const season = autoSeason();
+  if (season && season !== 'host') return season;       // vinter, jul, påske, 17. mai: som før
+  const w = await loadWeather();
+  return w.date === todayKey() && w.snowToday ? 'vinter' : season;
+}
+
 async function currentSeason() {
   const { mode } = await readTheme();
   if (mode === 'off') return null;
-  return mode === 'auto' ? autoSeason() : mode;
+  return mode === 'auto' ? autoSeasonNow() : mode;
 }
 
 // ------------------------------------------------------------- dagens tips
@@ -1067,13 +1172,21 @@ app.post('/api/admin/tip', requireAdmin, async (req, res) => {
 // Åpent: sesongen akkurat nå (brukes av Webex-boten til symbol i overskriften)
 app.get('/api/theme', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ season: await currentSeason() });
+  res.json({ season: await currentSeason(), weather: await weatherKind().catch(() => null) });
 });
 
 app.get('/api/admin/theme', requireAdmin, async (req, res) => {
   const { mode } = await readTheme();
-  const auto = autoSeason();
-  res.json({ mode, auto, autoLabel: auto ? SEASON_LABELS[auto] : null, current: await currentSeason(), seasons: SEASON_LABELS });
+  const auto = await autoSeasonNow();
+  const w = await loadWeather();
+  const fresh = w.date === todayKey() && w.now;
+  res.json({
+    mode, auto, autoLabel: auto ? SEASON_LABELS[auto] : null, current: await currentSeason(), seasons: SEASON_LABELS,
+    calendar: autoSeason(),
+    weather: fresh ? {
+      text: weatherText(w.now.symbol), temp: w.now.temp, snowToday: !!w.snowToday, snowFrom: w.snowFrom, fetched: w.fetched
+    } : null
+  });
 });
 
 app.post('/api/admin/theme', requireAdmin, async (req, res) => {
@@ -1438,7 +1551,7 @@ const STATS_LIMIT_PER_CLIENT = 300; // hendelser per klient per dag
 const STAT_EVENTS = new Set([
   'dag', 'sprak', 'allergener', 'se_menyen', 'middagsfane', 'kart', 'hjul',
   'kopier', 'push_pa', 'push_av', 'tilbakemelding', 'installer',
-  'sesong_av', 'sesong_pa', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
+  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
 ]);
 const STAT_PLACES = new Set(['m', 'fresh4you', 'bakern', 'cafem', 'dinner', '']);
 const STAT_DAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri']);
@@ -1831,6 +1944,408 @@ app.post('/api/favorites/match', async (req, res) => {
   res.json({ ready: !!menuToday?.length, hits: favoriteHits(menuToday, cleanFavorites(req.body?.words)) });
 });
 
+// ---------------------------------------------------------------- skjer på fornebu
+//
+// Hendelser på Fornebu (julegrantenning, fredagskaffe, foredrag ...). Legges
+// inn i admin under «Fellesskap» og lagres i events.json. Vises på forsiden
+// (i dag og de neste dagene) og i Webex-morgenposten.
+
+const EVENTS_FILE = path.join(__dirname, 'events.json');
+const EVENTS_MAX = 300;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = d => DATE_RE.test(d) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const cleanLine = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+async function readEvents() {
+  try { return JSON.parse(await fs.readFile(EVENTS_FILE, 'utf-8')); } catch { return []; }
+}
+
+async function writeEvents(list) {
+  // Gamle hendelser (eldre enn 60 dager) ryddes bort
+  const cutoff = addDays(todayKey(), -60);
+  const keep = list.filter(e => (e.end || e.date) >= cutoff)
+    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).slice(-EVENTS_MAX);
+  const tmp = EVENTS_FILE + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(keep, null, 1), 'utf-8');
+  await fs.rename(tmp, EVENTS_FILE);
+  return keep;
+}
+
+function parseEvent(body) {
+  const e = {
+    title: cleanLine(body?.title, 90),
+    titleEn: cleanLine(body?.titleEn, 90),
+    date: String(body?.date || ''),
+    end: String(body?.end || ''),
+    time: String(body?.time || ''),
+    endTime: String(body?.endTime || ''),
+    place: cleanLine(body?.place, 80),
+    desc: cleanLine(body?.desc, 300),
+    link: cleanLine(body?.link, 300),
+    emoji: cleanLine(body?.emoji, 4)
+  };
+  if (!e.title) return { error: 'Hendelsen må ha en tittel' };
+  if (!validDate(e.date)) return { error: 'Ugyldig dato' };
+  if (e.end && (!validDate(e.end) || e.end < e.date)) return { error: 'Ugyldig sluttdato' };
+  if (e.end === e.date) e.end = '';
+  if (e.time && !TIME_RE.test(e.time)) return { error: 'Ugyldig klokkeslett' };
+  if (e.endTime && !TIME_RE.test(e.endTime)) return { error: 'Ugyldig sluttid' };
+  if (e.link && !/^https?:\/\//i.test(e.link)) return { error: 'Lenken må starte med http:// eller https://' };
+  return { event: e };
+}
+
+/** Hendelser som pågår mellom from og to (begge YYYY-MM-DD, inkludert). */
+async function eventsBetween(from, to) {
+  return (await readEvents()).filter(e => e.date <= to && (e.end || e.date) >= from);
+}
+
+/** Er hendelsen over? Sluttid hvis den finnes, ellers en time etter start,
+ *  og uten klokkeslett varer den ut dagen. */
+function eventOver(e, today, minutes) {
+  const last = e.end || e.date;
+  if (last < today) return true;
+  if (last > today) return false;
+  const endAt = e.endTime || (e.time ? null : '23:59');
+  const endMin = endAt ? minutesOf(endAt) : minutesOf(e.time) + 60;
+  return minutes > endMin;
+}
+
+// Åpent: forsiden og boten. Standard er resten av denne uka (til og med
+// søndag); ?days=N gir i stedet i dag + N dager. Hendelser som er over, tas ut.
+app.get('/api/events', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const today = todayKey();
+  const { weekday, minutes } = osloClock();
+  const to = req.query.days != null
+    ? addDays(today, Math.min(Math.max(parseInt(req.query.days, 10) || 0, 0), 60))
+    : addDays(today, 6 - weekday);
+  const list = (await eventsBetween(today, to)).filter(e => !eventOver(e, today, minutes));
+  res.json({ today, until: to, events: list.map(({ created, ...e }) => e) });
+});
+
+app.get('/api/admin/events', requireAdmin, async (req, res) => {
+  const all = await readEvents();
+  const today = todayKey();
+  res.json({ upcoming: all.filter(e => (e.end || e.date) >= today), past: all.filter(e => (e.end || e.date) < today).reverse().slice(0, 20) });
+});
+
+app.post('/api/admin/events', requireAdmin, async (req, res) => {
+  const { event, error } = parseEvent(req.body);
+  if (error) return res.status(400).json({ error });
+  const list = await readEvents();
+  const id = String(req.body?.id || '');
+  const existing = id && list.find(e => e.id === id);
+  if (existing?.source === 'synergy') {
+    // Endrer du en importert hendelse, blir den din: den hentes ikke på nytt
+    await ignoreImported(existing.id);
+    existing.source = 'manual';
+  }
+  if (existing) Object.assign(existing, event, { updated: new Date().toISOString() });
+  else list.push({ id: randomUUID().slice(0, 8), ...event, created: new Date().toISOString() });
+  await writeEvents(list);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/events/:id', requireAdmin, async (req, res) => {
+  const list = await readEvents();
+  const next = list.filter(e => e.id !== req.params.id);
+  if (next.length === list.length) return res.status(404).json({ error: 'finnes ikke' });
+  // Slettede Synergy-hendelser skal ikke komme tilbake ved neste henting
+  if (req.params.id.startsWith('syn-')) await ignoreImported(req.params.id);
+  await writeEvents(next);
+  res.json({ ok: true });
+});
+
+// ---- arrangementer fra Synergy Fornebu (scrape_events.py)
+//
+// Hentes av serveren selv to ganger om dagen (ingen cron trengs), og fra
+// admin med «Hent fra Synergy nå».
+
+const EVENTS_IGNORE_FILE = path.join(__dirname, 'events-ignore.json');
+
+async function ignoreImported(id) {
+  let list = [];
+  try { list = JSON.parse(await fs.readFile(EVENTS_IGNORE_FILE, 'utf-8')); } catch {}
+  if (!list.includes(id)) list.push(id);
+  await fs.writeFile(EVENTS_IGNORE_FILE, JSON.stringify(list.slice(-500), null, 1), 'utf-8');
+}
+
+let importRunning = false;
+async function importEvents(trigger) {
+  if (importRunning) throw new Error('Hentingen kjører allerede');
+  importRunning = true;
+  try {
+    return await runPython(['scrape_events.py'], { timeout: 90000, trigger });
+  } finally {
+    importRunning = false;
+  }
+}
+
+async function importIfDue() {
+  const { minutes } = osloClock();
+  if (minutes < 6 * 60 || minutes > 22 * 60) return;
+  const last = (await readRuns()).find(r => r.script === 'scrape_events.py');
+  if (last && Date.now() - new Date(last.at).getTime() < 11 * 3600 * 1000) return;
+  try { await importEvents('server'); } catch (e) { console.error('Synergy-import feilet:', e.message.slice(0, 300)); }
+}
+setInterval(importIfDue, 30 * 60 * 1000);
+setTimeout(importIfDue, 90 * 1000);
+
+app.post('/api/admin/events/import', requireAdmin, async (req, res) => {
+  try {
+    const out = await importEvents('admin');
+    res.json({ ok: true, output: out.trim() });
+  } catch (e) {
+    res.status(500).json({ error: e.message.slice(0, 1500) });
+  }
+});
+
+// ---------------------------------------------------------------- lunsj sammen
+//
+// «Hva skal vi spise?» for grupper og tilfeldig lunsj, samme mekanikk:
+// - En gruppe har navn, klokkeslett og medlemmer. Medlemmene stemmer på sted,
+//   og flest stemmer vinner. Gruppen deles med en lenke (/?gruppe=abc123).
+// - Åpne grupper vises på forsiden, så hvem som helst kan bli med.
+// - «Finn lunsjpartner»: man melder seg på et tidspunkt (11:00, 11:30, 12:00).
+//   En halvtime før lages tilfeldige grupper på 2-4 av dem som har meldt seg på.
+//
+// Alt gjelder bare i dag og slettes ved midnatt. Navnet man oppgir vises for
+// de andre i gruppen. Hver nettleser har en hemmelig id («me») som brukes til
+// å stemme og forlate - den vises aldri til andre.
+
+const GROUPS_FILE = path.join(__dirname, 'groups.json');
+const RANDOM_SLOTS = ['11:00', '11:30', '12:00'];
+const MATCH_BEFORE_MIN = 30;
+const GROUP_MAX_MEMBERS = 12;
+const groupHits = new Map();
+let groupsState = null;
+
+const minutesOf = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const cleanMe = v => (/^[a-z0-9-]{16,64}$/i.test(String(v || '')) ? String(v) : null);
+
+async function loadGroups() {
+  if (!groupsState) {
+    try { groupsState = JSON.parse(await fs.readFile(GROUPS_FILE, 'utf-8')); } catch { groupsState = {}; }
+  }
+  if (groupsState.date !== todayKey()) groupsState = { date: todayKey(), groups: {}, pool: {}, matched: {} };
+  return groupsState;
+}
+
+async function saveGroups() {
+  const tmp = GROUPS_FILE + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(groupsState), 'utf-8');
+  await fs.rename(tmp, GROUPS_FILE);
+}
+
+function groupRateLimited(req, max = 30) {
+  const key = clientKey(req), today = todayKey();
+  const hit = groupHits.get(key);
+  if (groupHits.size > 20000) groupHits.clear();
+  if (!hit || hit.date !== today) { groupHits.set(key, { date: today, n: 1 }); return false; }
+  hit.n += 1;
+  return hit.n > max;
+}
+
+function tally(group) {
+  const votes = {};
+  group.members.forEach(m => { if (m.vote) votes[m.vote] = (votes[m.vote] || 0) + 1; });
+  const top = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+  const winner = top.length && (top.length === 1 || top[0][1] > top[1][1]) ? top[0][0] : null;
+  return { votes, winner, tie: top.length > 1 && top[0][1] === top[1][1] };
+}
+
+/** Det andre får se av en gruppe - aldri medlemmenes hemmelige id. */
+function publicGroup(g, me) {
+  return {
+    id: g.id, name: g.name, time: g.time, open: g.open, random: !!g.random, place: g.place || '',
+    members: g.members.map(m => ({ name: m.name, vote: m.vote || null, mine: !!me && m.me === me })),
+    isMember: !!me && g.members.some(m => m.me === me),
+    isOwner: !!me && g.owner === me,
+    ...tally(g)
+  };
+}
+
+// Tilfeldig lunsj: sett sammen grupper en halvtime før hvert tidspunkt
+async function matchRandom() {
+  const st = await loadGroups();
+  const { weekday, minutes } = osloClock();
+  if (weekday > 4) return;
+  let changed = false;
+  for (const slot of RANDOM_SLOTS) {
+    if (st.matched[slot] || minutes < minutesOf(slot) - MATCH_BEFORE_MIN) continue;
+    const pool = [...(st.pool[slot] || [])];
+    st.matched[slot] = { at: new Date().toISOString(), groups: [], alone: [] };
+    changed = true;
+    if (pool.length < 2) {
+      st.matched[slot].alone = pool.map(p => p.me);
+      continue;
+    }
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    // Grupper på 3-4; går det ikke opp, blir det noen på 2
+    const n = pool.length;
+    const count = n <= 4 ? 1 : Math.ceil(n / 4);
+    const buckets = Array.from({ length: count }, () => []);
+    pool.forEach((p, i) => buckets[i % count].push(p));
+    buckets.forEach((b, i) => {
+      const id = randomUUID().replace(/-/g, '').slice(0, 10);
+      st.groups[id] = {
+        id, name: `Tilfeldig lunsj ${slot}` + (count > 1 ? ` (${i + 1})` : ''), time: slot, open: false, random: true,
+        owner: null, created: new Date().toISOString(),
+        members: b.map(p => ({ me: p.me, name: p.name, vote: null, joined: new Date().toISOString() }))
+      };
+      st.matched[slot].groups.push(id);
+    });
+    console.log(`Tilfeldig lunsj ${slot}: ${n} personer i ${count} gruppe(r)`);
+  }
+  if (changed) await saveGroups();
+}
+setInterval(() => matchRandom().catch(e => console.error('Tilfeldig lunsj feilet:', e.message)), 60 * 1000);
+
+// Oversikt: åpne grupper, puljen og «mine» grupper
+app.get('/api/groups', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const st = await loadGroups();
+  const me = cleanMe(req.query.me);
+  const { minutes } = osloClock();
+  const groups = Object.values(st.groups);
+  const myPool = me ? RANDOM_SLOTS.find(s => (st.pool[s] || []).some(p => p.me === me)) || null : null;
+  const myAlone = me ? RANDOM_SLOTS.find(s => st.matched[s]?.alone?.includes(me)) || null : null;
+  res.json({
+    date: st.date,
+    open: groups.filter(g => g.open && minutesOf(g.time) + 60 > minutes).map(g => publicGroup(g, me)),
+    mine: me ? groups.filter(g => g.members.some(m => m.me === me)).map(g => publicGroup(g, me)) : [],
+    slots: RANDOM_SLOTS.map(s => ({
+      time: s, count: (st.pool[s] || []).length, matched: !!st.matched[s],
+      closesAt: (() => { const m = minutesOf(s) - MATCH_BEFORE_MIN; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; })(),
+      closed: !!st.matched[s] || minutes >= minutesOf(s) - MATCH_BEFORE_MIN
+    })),
+    myPool, myAlone
+  });
+});
+
+app.get('/api/groups/:id', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const st = await loadGroups();
+  const g = st.groups[req.params.id];
+  if (!g) return res.status(404).json({ error: 'Gruppen finnes ikke (lenger). Grupper gjelder bare i dag.' });
+  res.json(publicGroup(g, cleanMe(req.query.me)));
+});
+
+app.post('/api/groups', async (req, res) => {
+  if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
+  if (groupRateLimited(req, 15)) return res.status(429).json({ error: 'For mange grupper i dag' });
+  const me = cleanMe(req.body?.me);
+  const name = cleanLine(req.body?.name, 40);
+  const group = cleanLine(req.body?.group, 50) || 'Lunsj';
+  const time = String(req.body?.time || '');
+  if (!me || !name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
+  if (!TIME_RE.test(time)) return res.status(400).json({ error: 'Velg et klokkeslett' });
+  const st = await loadGroups();
+  const id = randomUUID().replace(/-/g, '').slice(0, 10);
+  st.groups[id] = {
+    id, name: group, time, open: !!req.body?.open, random: false, owner: me, created: new Date().toISOString(),
+    members: [{ me, name, vote: null, joined: new Date().toISOString() }]
+  };
+  await saveGroups();
+  bump(statsDay().events, 'gruppe_ny'); statsDirty = true;
+  res.json(publicGroup(st.groups[id], me));
+});
+
+app.post('/api/groups/:id/:action', async (req, res) => {
+  if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
+  if (groupRateLimited(req, 200)) return res.status(429).json({ error: 'For mange forespørsler' });
+  const st = await loadGroups();
+  const g = st.groups[req.params.id];
+  if (!g) return res.status(404).json({ error: 'Gruppen finnes ikke (lenger)' });
+  const me = cleanMe(req.body?.me);
+  if (!me) return res.status(400).json({ error: 'mangler id' });
+  const member = g.members.find(m => m.me === me);
+  switch (req.params.action) {
+    case 'join': {
+      const name = cleanLine(req.body?.name, 40);
+      if (!name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
+      if (member) member.name = name;
+      else {
+        if (g.members.length >= GROUP_MAX_MEMBERS) return res.status(409).json({ error: 'Gruppen er full' });
+        g.members.push({ me, name, vote: null, joined: new Date().toISOString() });
+        bump(statsDay().events, 'gruppe_med'); statsDirty = true;
+      }
+      break;
+    }
+    case 'vote': {
+      if (!member) return res.status(403).json({ error: 'Bli med i gruppen først' });
+      const place = String(req.body?.place || '');
+      if (place && !VOTE_PLACES.has(place)) return res.status(400).json({ error: 'Ukjent sted' });
+      member.vote = place || null;
+      break;
+    }
+    case 'leave': {
+      if (!member) break;
+      g.members = g.members.filter(m => m.me !== me);
+      if (!g.members.length) delete st.groups[g.id];
+      else if (g.owner === me) g.owner = g.members[0].me;
+      break;
+    }
+    case 'settings': {
+      if (g.owner !== me) return res.status(403).json({ error: 'Bare den som laget gruppen kan endre den' });
+      if (req.body?.time && TIME_RE.test(req.body.time)) g.time = req.body.time;
+      if ('open' in (req.body || {})) g.open = !!req.body.open;
+      if ('place' in (req.body || {})) g.place = cleanLine(req.body.place, 60);
+      break;
+    }
+    default:
+      return res.status(404).json({ error: 'ukjent handling' });
+  }
+  await saveGroups();
+  res.json(st.groups[g.id] ? publicGroup(st.groups[g.id], me) : { left: true });
+});
+
+// Tilfeldig lunsj: meld deg på / av et tidspunkt
+app.post('/api/random', async (req, res) => {
+  if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
+  if (groupRateLimited(req, 100)) return res.status(429).json({ error: 'For mange forespørsler' });
+  const me = cleanMe(req.body?.me);
+  const slot = String(req.body?.slot || '');
+  const name = cleanLine(req.body?.name, 40);
+  if (!me) return res.status(400).json({ error: 'mangler id' });
+  const st = await loadGroups();
+  const { weekday, minutes } = osloClock();
+  for (const s of RANDOM_SLOTS) st.pool[s] = (st.pool[s] || []).filter(p => p.me !== me); // av alle først
+  if (slot) {
+    if (weekday > 4) return res.status(400).json({ error: 'Tilfeldig lunsj er bare på hverdager' });
+    if (!RANDOM_SLOTS.includes(slot)) return res.status(400).json({ error: 'Ukjent tidspunkt' });
+    if (st.matched[slot] || minutes >= minutesOf(slot) - MATCH_BEFORE_MIN) {
+      return res.status(409).json({ error: `Påmeldingen til ${slot} er stengt` });
+    }
+    if (!name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
+    st.pool[slot].push({ me, name, at: new Date().toISOString() });
+    bump(statsDay().events, 'tilfeldig_lunsj'); statsDirty = true;
+  }
+  await saveGroups();
+  res.json({ ok: true, slot: slot || null });
+});
+
+app.get('/api/admin/groups', requireAdmin, async (req, res) => {
+  const st = await loadGroups();
+  res.json({
+    groups: Object.values(st.groups).map(g => ({ id: g.id, name: g.name, time: g.time, open: g.open, random: !!g.random, members: g.members.map(m => m.name) })),
+    pool: Object.fromEntries(RANDOM_SLOTS.map(s => [s, (st.pool[s] || []).length]))
+  });
+});
+
+app.delete('/api/admin/groups/:id', requireAdmin, async (req, res) => {
+  const st = await loadGroups();
+  if (!st.groups[req.params.id]) return res.status(404).json({ error: 'finnes ikke' });
+  delete st.groups[req.params.id];
+  await saveGroups();
+  res.json({ ok: true });
+});
+
 // ---------------------------------------------------------------- pushvarsler
 //
 // Hver bruker velger klokkeslett og ukedager. Abonnementene ligger i
@@ -2158,7 +2673,7 @@ const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, 'backups');
 const BACKUP_KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_FILES = [
   'vapid.json', 'push-subs.json', 'stats.json', 'feedback.json', 'state.json', 'banner.json',
-  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', '.env'
+  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', '.env'
 ];
 
 async function newestBackup() {

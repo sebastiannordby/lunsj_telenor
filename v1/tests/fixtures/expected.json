@@ -42,7 +42,13 @@
    ],
    [
     "Pack choi soup",
-    []
+    [
+     1,
+     2,
+     3,
+     9,
+     11
+    ]
    ],
    [
     "Creamy celery soup",
@@ -126,6 +132,38 @@
    [
     "Greek salad",
     [
+     4
+    ]
+   ]
+  ]
+ },
+ "bakern_dagens": {
+  "no": [
+   [
+    "Gratinerte nachos",
+    [
+     4
+    ]
+   ],
+   [
+    "Byggrynsalat med feta",
+    [
+     3,
+     4
+    ]
+   ]
+  ],
+  "en": [
+   [
+    "gratinated nachos",
+    [
+     4
+    ]
+   ],
+   [
+    "Barley salad with feta",
+    [
+     3,
      4
     ]
    ]
