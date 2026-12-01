@@ -2005,6 +2005,7 @@ a.ev-row:hover .ev-title { text-decoration: underline; }
 .tg-result { margin: 0; font-size: 14px; color: var(--muted); }
 .tg-result.is-win { color: var(--text); font-weight: 700; }
 .tg-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.tg-actions a.btn { text-decoration: none; }
 .tg-pool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--n-100); font-size: 14px; }
 .tg-open { display: flex; flex-direction: column; gap: 6px; }
 .tg-open-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--n-100); font-size: 14px; }

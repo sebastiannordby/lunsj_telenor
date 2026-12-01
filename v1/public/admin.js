@@ -822,7 +822,7 @@ const STAT_LABELS = {
   se_menyen: '«Se menyen» (øyet)', middagsfane: 'Middagsfanen', kart: 'Trykk på kartet',
   hjul: 'Lykkehjulet', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
   push_av: 'Slår av push', tilbakemelding: 'Tilbakemelding', installer: 'Installer-knappen',
-  sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Spis sammen»', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
+  sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Spis sammen»', teams_chat: 'Åpner Teams-chat for gruppe', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
   stem: 'Stemmer', kafeer: 'Åpner «Kafeer og bakeri»', allergifilter: 'Velger allergen å unngå', sok: 'Åpner menysøket', favoritt: 'Lagrer favoritter'
 };
 const BOT_LABELS = {

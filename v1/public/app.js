@@ -1137,7 +1137,11 @@ const CUI = {
     tgJoin: 'Bli med', tgLeave: 'Forlat gruppen', tgShare: 'Kopier lenke', tgCopied: 'Lenken er kopiert!',
     tgMembers: '{n} med', tgVote: 'Hvor skal dere spise?', tgWinner: '🏆 Dere spiser på {p} kl. {t}',
     tgTie: 'Uavgjort - stem videre!', tgNoVotes: 'Ingen har stemt ennå.', tgYou: 'deg',
-    tgYourName: 'Navnet ditt', tgNameHint: 'Vises for de andre i gruppen. Slettes ved midnatt.',
+    tgYourName: 'Fullt navn', tgNameHint: 'Skriv gjerne fullt navn, så er det lettere å kjenne hverandre igjen. Vises for de andre og slettes ved midnatt.',
+    tgNamePh: 'Fornavn Etternavn', tgEmail: 'E-post (valgfritt)', tgEmailPh: 'fornavn.etternavn@telenor.com',
+    tgEmailHint: 'Brukes bare til å lage en Teams-chat med gruppen. Bare de andre i gruppen ser den, og den slettes ved midnatt.',
+    tgTeams: '💬 Teams-chat med gruppen', tgTeamsWait: 'Teams-chat blir mulig når noen andre i gruppen også har lagt inn e-post.',
+    tgAddEmail: 'Legg til e-post', tgEmailTitle: 'Din e-post i «{g}»', tgSave: 'Lagre',
     tgGroupName: 'Navn på gruppen', tgGroupPh: 'F.eks. Team Smart Feilsøk', tgTime: 'Klokkeslett',
     tgOpenCheck: 'Åpen gruppe - vis den på forsiden så andre kan bli med',
     tgCreateBtn: 'Lag gruppe', tgJoinTitle: 'Bli med i «{g}»', tgJoinBtn: 'Bli med',
@@ -1167,7 +1171,11 @@ const CUI = {
     tgJoin: 'Join', tgLeave: 'Leave group', tgShare: 'Copy link', tgCopied: 'Link copied!',
     tgMembers: '{n} going', tgVote: 'Where do you want to eat?', tgWinner: '🏆 You are eating at {p} at {t}',
     tgTie: 'It is a tie - keep voting!', tgNoVotes: 'No votes yet.', tgYou: 'you',
-    tgYourName: 'Your name', tgNameHint: 'Shown to the others in the group. Deleted at midnight.',
+    tgYourName: 'Full name', tgNameHint: 'Use your full name so it is easier to recognise each other. Shown to the others and deleted at midnight.',
+    tgNamePh: 'First Last', tgEmail: 'Email (optional)', tgEmailPh: 'first.last@telenor.com',
+    tgEmailHint: 'Only used to start a Teams chat with the group. Only the others in the group see it, and it is deleted at midnight.',
+    tgTeams: '💬 Teams chat with the group', tgTeamsWait: 'A Teams chat becomes available when someone else in the group has added their email too.',
+    tgAddEmail: 'Add email', tgEmailTitle: 'Your email in “{g}”', tgSave: 'Save',
     tgGroupName: 'Group name', tgGroupPh: 'E.g. Team Smart Troubleshooting', tgTime: 'Time',
     tgOpenCheck: 'Open group - show it on the front page so others can join',
     tgCreateBtn: 'Create group', tgJoinTitle: 'Join “{g}”', tgJoinBtn: 'Join',
@@ -1309,6 +1317,37 @@ function saveName(n) {
   try { localStorage.setItem('lunsj-name', n); } catch (e) {}
 }
 
+function myEmail() {
+  try { return localStorage.getItem('lunsj-email') || ''; } catch (e) { return ''; }
+}
+
+function emailInput() {
+  const i = el('input', 'input');
+  i.id = 'grpEmail';
+  i.type = 'email';
+  i.maxLength = 120;
+  i.autocomplete = 'email';
+  i.placeholder = ct().tgEmailPh;
+  i.value = myEmail();
+  return i;
+}
+
+/** Navn + valgfri e-post, felles for alle dialogene. */
+function whoFields() {
+  const name = nameInput();
+  const email = emailInput();
+  return {
+    fields: [field(ct().tgYourName, name, ct().tgNameHint), field(ct().tgEmail, email, ct().tgEmailHint)],
+    values() {
+      const v = { name: name.value.trim(), email: email.value.trim() };
+      if (v.email && !email.checkValidity()) throw new Error(email.validationMessage);
+      saveName(v.name);
+      try { localStorage.setItem('lunsj-email', v.email); } catch (e) {}
+      return v;
+    }
+  };
+}
+
 async function tgApi(path, body) {
   const r = await fetch(path, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ me: myId(), ...body })
@@ -1364,6 +1403,22 @@ function groupCard(g) {
     card.appendChild(el('p', 'tg-result' + (g.winner ? ' is-win' : ''), result));
 
     const actions = el('div', 'tg-actions');
+    if (g.teams) {
+      const teams = el('a', 'btn btn-primary btn-sm', ct().tgTeams);
+      teams.href = g.teams;
+      teams.target = '_blank';
+      teams.rel = 'noopener';
+      teams.onclick = () => track('teams_chat');
+      actions.appendChild(teams);
+    } else if (g.members.length > 1 && g.myEmail) {
+      card.appendChild(el('p', 'tg-note', ct().tgTeamsWait));
+    }
+    if (!g.myEmail) {
+      const add = el('button', 'btn btn-ghost btn-sm', ct().tgAddEmail);
+      add.type = 'button';
+      add.onclick = () => openJoin(g, true);
+      actions.appendChild(add);
+    }
     if (!g.random) {
       const share = el('button', 'btn btn-ghost btn-sm', ct().tgShare);
       share.type = 'button';
@@ -1584,9 +1639,10 @@ function field(label, input, hint) {
 function nameInput() {
   const i = el('input', 'input');
   i.id = 'grpName';
-  i.maxLength = 40;
+  i.maxLength = 60;
   i.required = true;
-  i.autocomplete = 'given-name';
+  i.autocomplete = 'name';
+  i.placeholder = ct().tgNamePh;
   i.value = myName();
   return i;
 }
@@ -1606,7 +1662,7 @@ function timeOptions(select, from = 10 * 60 + 30, to = 13 * 60 + 30) {
 
 function openCreate() {
   track('gruppe_dialog');
-  const name = nameInput();
+  const who = whoFields();
   const group = el('input', 'input');
   group.id = 'grpGroup';
   group.maxLength = 50;
@@ -1621,19 +1677,18 @@ function openCreate() {
   open.appendChild(cb);
   open.appendChild(el('span', null, ct().tgOpenCheck));
   modalForm(ct().tgCreate, [
-    field(ct().tgYourName, name, ct().tgNameHint), field(ct().tgGroupName, group), field(ct().tgTime, time), open
+    ...who.fields, field(ct().tgGroupName, group), field(ct().tgTime, time), open
   ], ct().tgCreateBtn, async () => {
-    saveName(name.value.trim());
-    const g = await tgApi('/api/groups', { name: name.value, group: group.value, time: time.value, open: cb.checked });
+    const g = await tgApi('/api/groups', { ...who.values(), group: group.value, time: time.value, open: cb.checked });
     try { await navigator.clipboard.writeText(groupLink(g.id)); } catch (e) {}
   });
 }
 
-function openJoin(g) {
-  const name = nameInput();
-  modalForm(fill(ct().tgJoinTitle, { g: g.name }), [field(ct().tgYourName, name, ct().tgNameHint)], ct().tgJoinBtn, async () => {
-    saveName(name.value.trim());
-    await tgApi(`/api/groups/${encodeURIComponent(g.id)}/join`, { name: name.value });
+// Også for å legge til e-post etterpå (edit): «join» oppdaterer navn og e-post for den som alt er med
+function openJoin(g, edit) {
+  const who = whoFields();
+  modalForm(fill(edit ? ct().tgEmailTitle : ct().tgJoinTitle, { g: g.name }), who.fields, edit ? ct().tgSave : ct().tgJoinBtn, async () => {
+    await tgApi(`/api/groups/${encodeURIComponent(g.id)}/join`, who.values());
   });
 }
 
@@ -1646,7 +1701,7 @@ function signupDayText(signup) {
 function openRandom(preselect) {
   track('tilfeldig_dialog');
   const d = tg.data || {};
-  const name = nameInput();
+  const who = whoFields();
   const slots = el('div', 'tg-slots');
   const chosen = new Set(d.mySlots || []);
   if (typeof preselect === 'string') chosen.add(preselect);
@@ -1670,11 +1725,10 @@ function openRandom(preselect) {
   const intro = el('p', 'tg-note', d.maxSize >= 2 ? fill(ct().tgRandomIntro, { size }) : ct().tgRandomIntroAll);
   const dayLine = el('p', 'tg-day', d.signup?.today === false
     ? fill(ct().tgDayNext, { d: signupDayText(d.signup) }) : ct().tgDayToday);
-  modalForm(ct().tgRandomTitle, [intro, field(ct().tgYourName, name, ct().tgNameHint), dayLine, slots],
+  modalForm(ct().tgRandomTitle, [intro, ...who.fields, dayLine, slots],
     had ? ct().tgRandomSave : ct().tgRandomBtn, async () => {
       if (!chosen.size && !had) throw new Error(ct().tgPickSlot);
-      saveName(name.value.trim());
-      await tgApi('/api/random', { slots: [...chosen], name: name.value });
+      await tgApi('/api/random', { slots: [...chosen], ...who.values() });
     });
 }
 

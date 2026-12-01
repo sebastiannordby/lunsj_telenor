@@ -1551,7 +1551,7 @@ const STATS_LIMIT_PER_CLIENT = 300; // hendelser per klient per dag
 const STAT_EVENTS = new Set([
   'dag', 'sprak', 'allergener', 'se_menyen', 'middagsfane', 'kart', 'hjul',
   'kopier', 'push_pa', 'push_av', 'tilbakemelding', 'installer',
-  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
+  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'teams_chat', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
 ]);
 const STAT_PLACES = new Set(['m', 'fresh4you', 'bakern', 'cafem', 'dinner', '']);
 const STAT_DAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri']);
@@ -2182,8 +2182,30 @@ function tally(group) {
 }
 
 /** Det andre får se av en gruppe - aldri medlemmenes hemmelige id. */
+// Valgfri e-post per medlem. Brukes bare til Teams-lenken for gruppen, og
+// sendes bare til de som er med i gruppen - aldri i åpne lister.
+function cleanEmail(v) {
+  const e = String(v || '').trim().toLowerCase().slice(0, 120);
+  return /^[^\s@<>,;"'()]+@[^\s@<>,;"'()]+\.[a-z]{2,}$/.test(e) ? e : '';
+}
+
+/** Teams-lenke som åpner en gruppechat med de andre i gruppen (som har oppgitt e-post). */
+function teamsLink(g, me) {
+  const mine = g.members.find(m => m.me === me);
+  const others = [...new Set(g.members.filter(m => m.me !== me && m.email && m.email !== mine?.email).map(m => m.email))];
+  if (!others.length) return '';
+  const topic = g.random ? `Lunsj kl. ${g.time}` : `${g.name} - lunsj kl. ${g.time}`;
+  // Teams vil ha @ ukodet; e-postene er allerede vasket for tegn som , & og mellomrom
+  return `https://teams.microsoft.com/l/chat/0/0?users=${others.map(e => e.replace(/\+/g, '%2B')).join(',')}` +
+    (others.length > 1 ? `&topicName=${encodeURIComponent(topic)}` : '');
+}
+
 function publicGroup(g, me) {
+  const isMember = !!me && g.members.some(m => m.me === me);
   return {
+    teams: isMember ? teamsLink(g, me) : '',
+    emailCount: isMember ? g.members.filter(m => m.email).length : 0,
+    myEmail: isMember ? !!g.members.find(m => m.me === me)?.email : false,
     id: g.id, name: g.name, time: g.time, open: g.open, random: !!g.random, place: g.place || '',
     members: g.members.map(m => ({ name: m.name, vote: m.vote || null, mine: !!me && m.me === me })),
     isMember: !!me && g.members.some(m => m.me === me),
@@ -2235,7 +2257,7 @@ async function matchRandom() {
         // Uten grense er gruppen åpen, så de som kommer etter kan bli med
         id, name: `Tilfeldig lunsj ${slot}` + (buckets.length > 1 ? ` (${i + 1})` : ''), time: slot, open: !(max >= 2), random: true,
         owner: null, created: new Date().toISOString(),
-        members: b.map(p => ({ me: p.me, name: p.name, vote: null, joined: new Date().toISOString() }))
+        members: b.map(p => ({ me: p.me, name: p.name, email: p.email || '', vote: null, joined: new Date().toISOString() }))
       };
       st.matched[slot].groups.push(id);
       b.forEach(p => { done.add(p.me); st.matchedMe.push(p.me); });
@@ -2293,7 +2315,7 @@ app.post('/api/groups', async (req, res) => {
   if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
   if (groupRateLimited(req, 15)) return res.status(429).json({ error: 'For mange grupper i dag' });
   const me = cleanMe(req.body?.me);
-  const name = cleanLine(req.body?.name, 40);
+  const name = cleanLine(req.body?.name, 60);
   const group = cleanLine(req.body?.group, 50) || 'Lunsj';
   const time = String(req.body?.time || '');
   if (!me || !name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
@@ -2302,7 +2324,7 @@ app.post('/api/groups', async (req, res) => {
   const id = randomUUID().replace(/-/g, '').slice(0, 10);
   st.groups[id] = {
     id, name: group, time, open: !!req.body?.open, random: false, owner: me, created: new Date().toISOString(),
-    members: [{ me, name, vote: null, joined: new Date().toISOString() }]
+    members: [{ me, name, email: cleanEmail(req.body?.email), vote: null, joined: new Date().toISOString() }]
   };
   await saveGroups();
   bump(statsDay().events, 'gruppe_ny'); statsDirty = true;
@@ -2320,12 +2342,13 @@ app.post('/api/groups/:id/:action', async (req, res) => {
   const member = g.members.find(m => m.me === me);
   switch (req.params.action) {
     case 'join': {
-      const name = cleanLine(req.body?.name, 40);
+      const name = cleanLine(req.body?.name, 60);
       if (!name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
-      if (member) member.name = name;
+      const email = cleanEmail(req.body?.email);
+      if (member) { member.name = name; member.email = email; }
       else {
         if (g.members.length >= (g.random ? 100 : GROUP_MAX_MEMBERS)) return res.status(409).json({ error: 'Gruppen er full' });
-        g.members.push({ me, name, vote: null, joined: new Date().toISOString() });
+        g.members.push({ me, name, email, vote: null, joined: new Date().toISOString() });
         bump(statsDay().events, 'gruppe_med'); statsDirty = true;
       }
       break;
@@ -2365,7 +2388,8 @@ app.post('/api/random', async (req, res) => {
   if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
   if (groupRateLimited(req, 100)) return res.status(429).json({ error: 'For mange forespørsler' });
   const me = cleanMe(req.body?.me);
-  const name = cleanLine(req.body?.name, 40);
+  const name = cleanLine(req.body?.name, 60);
+  const email = cleanEmail(req.body?.email);
   const wanted = [...new Set((Array.isArray(req.body?.slots) ? req.body.slots : [req.body?.slot]).filter(Boolean).map(String))];
   if (!me) return res.status(400).json({ error: 'mangler id' });
   if (wanted.some(s => !RANDOM_SLOTS.includes(s))) return res.status(400).json({ error: 'Ukjent tidspunkt' });
@@ -2380,7 +2404,7 @@ app.post('/api/random', async (req, res) => {
   for (const s of RANDOM_SLOTS) {
     if (day.today && slotClosed(st, s, minutes)) continue;   // allerede satt sammen - ikke rør
     pool[s] = (pool[s] || []).filter(p => p.me !== me);
-    if (wanted.includes(s)) pool[s].push({ me, name, at: new Date().toISOString() });
+    if (wanted.includes(s)) pool[s].push({ me, name, email, at: new Date().toISOString() });
   }
   if (wanted.length) { bump(statsDay().events, 'tilfeldig_lunsj'); statsDirty = true; }
   await saveGroups();
