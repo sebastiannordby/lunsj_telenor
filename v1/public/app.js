@@ -1150,6 +1150,8 @@ const CUI = {
     tgDayTitleToday: 'i dag',
     tgDayToday: 'Gjelder i dag.', tgDayNext: 'Påmeldingen for i dag er stengt - dette gjelder {d}.',
     tgInPool: 'Du er påmeldt tilfeldig lunsj {d} kl. {t}. Gruppen settes sammen en halvtime før - kom tilbake hit da.',
+    tgInPoolAll: 'Du er med på lunsj {d} kl. {t}. Alle som velger samme tidspunkt spiser sammen. En halvtime før blir dere en gruppe her, der dere kan stemme om kantine.',
+    tgRandomIntroAll: 'Velg ett eller flere tidspunkter som passer. Alle som velger samme tidspunkt spiser sammen, og du ser hvem som er med. En halvtime før blir dere en gruppe her, der dere kan stemme om kantine. Velger du flere tidspunkter, havner du på det første der noen andre også er med.',
     tgDayWordToday: 'i dag', tgAnd: ' eller ', tgChange: 'Endre',
     tgInPoolOff: 'Meld av', tgAlone: 'Ingen andre meldte seg på tilfeldig lunsj kl. {t} i dag. Prøv igjen en annen dag!',
     tgRandomGroup: 'Tilfeldig lunsj - si hei til hverandre! 👋', tgOpenTag: 'åpen', tgPrivateTag: 'privat',
@@ -1178,6 +1180,8 @@ const CUI = {
     tgDayTitleToday: 'today',
     tgDayToday: 'For today.', tgDayNext: 'Sign-up for today is closed - this is for {d}.',
     tgInPool: 'You are signed up for random lunch {d} at {t}. Your group is made half an hour before - come back here then.',
+    tgInPoolAll: 'You are in for lunch {d} at {t}. Everyone who picks the same time eats together. Half an hour before, you become a group here and can vote on where to eat.',
+    tgRandomIntroAll: 'Pick one or more times that suit you. Everyone who picks the same time eats together, and you can see who is in. Half an hour before, you become a group here and can vote on where to eat. If you pick several times, you end up at the first one where someone else is in too.',
     tgDayWordToday: 'today', tgAnd: ' or ', tgChange: 'Change',
     tgInPoolOff: 'Cancel', tgAlone: 'Nobody else signed up for random lunch at {t} today. Try again another day!',
     tgRandomGroup: 'Random lunch - say hi to each other! 👋', tgOpenTag: 'open', tgPrivateTag: 'private',
@@ -1440,7 +1444,7 @@ function renderTogether() {
 
   if (d.mySlots?.length) {
     const p = el('div', 'tg-pool');
-    p.appendChild(el('span', null, '🎲 ' + fill(ct().tgInPool, { d: signupDayText(d.signup), t: d.mySlots.join(ct().tgAnd) })));
+    p.appendChild(el('span', null, '🎲 ' + fill(d.maxSize >= 2 ? ct().tgInPool : ct().tgInPoolAll, { d: signupDayText(d.signup), t: d.mySlots.join(ct().tgAnd) })));
     const change = el('button', 'btn btn-ghost btn-xs', ct().tgRandomSave);
     change.type = 'button';
     change.textContent = ct().tgChange;
@@ -1663,7 +1667,7 @@ function openRandom(preselect) {
     slots.appendChild(b);
   });
   const size = d.maxSize >= 2 ? fill(ct().tgSizeMax, { n: d.maxSize }) : ct().tgSizeAll;
-  const intro = el('p', 'tg-note', fill(ct().tgRandomIntro, { size }));
+  const intro = el('p', 'tg-note', d.maxSize >= 2 ? fill(ct().tgRandomIntro, { size }) : ct().tgRandomIntroAll);
   const dayLine = el('p', 'tg-day', d.signup?.today === false
     ? fill(ct().tgDayNext, { d: signupDayText(d.signup) }) : ct().tgDayToday);
   modalForm(ct().tgRandomTitle, [intro, field(ct().tgYourName, name, ct().tgNameHint), dayLine, slots],
