@@ -1584,11 +1584,11 @@ html:not([data-season]):not([data-weather]) .season-fx { display: none; }
   width: 1.5px;
   height: var(--size);
   border-radius: 1px;
-  background: linear-gradient(to bottom, rgba(90, 130, 180, 0), rgba(90, 130, 180, 0.45));
+  background: linear-gradient(to bottom, rgba(90, 130, 180, 0), rgba(90, 130, 180, 0.3));
   animation-name: rain-fall;
 }
 :root[data-theme="dark"] .season-fx .drop {
-  background: linear-gradient(to bottom, rgba(180, 210, 255, 0), rgba(180, 210, 255, 0.5));
+  background: linear-gradient(to bottom, rgba(180, 210, 255, 0), rgba(180, 210, 255, 0.32));
 }
 @keyframes rain-fall {
   0%   { transform: translate(0, 0) rotate(12deg); }
@@ -2013,7 +2013,8 @@ a.ev-row:hover .ev-title { text-decoration: underline; }
 .grp-form { display: flex; flex-direction: column; gap: var(--s3); }
 .grp-status { margin: 0; color: #b42318; font-size: 13px; }
 .grp-status:empty { display: none; }
-.tg-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tg-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
+.tg-day { margin: 0; font-size: 13px; font-weight: 700; }
 .tg-slot {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 10px 6px; border-radius: 12px; border: 1.5px solid var(--n-300);

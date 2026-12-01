@@ -1142,9 +1142,13 @@ const CUI = {
     tgOpenCheck: 'Åpen gruppe - vis den på forsiden så andre kan bli med',
     tgCreateBtn: 'Lag gruppe', tgJoinTitle: 'Bli med i «{g}»', tgJoinBtn: 'Bli med',
     tgRandomTitle: 'Finn lunsjpartner',
-    tgRandomIntro: 'Meld deg på et tidspunkt. En halvtime før settes alle påmeldte sammen i tilfeldige grupper på 2-4, og gruppen dukker opp her.',
-    tgRandomBtn: 'Meld meg på', tgSlotCount: '{n} påmeldt', tgSlotClosed: 'stengt',
-    tgInPool: 'Du er påmeldt tilfeldig lunsj kl. {t}. Gruppene settes sammen kl. {c} - kom tilbake hit da.',
+    tgRandomIntro: 'Velg ett eller flere tidspunkter som passer. En halvtime før hvert tidspunkt settes de påmeldte sammen {size}, og gruppen dukker opp her. Er du alene på et tidspunkt, prøver vi det neste du har valgt.',
+    tgSizeAll: 'i én gruppe', tgSizeMax: 'i tilfeldige grupper på opptil {n}',
+    tgRandomBtn: 'Meld meg på', tgRandomSave: 'Lagre', tgRandomOff: 'Meld meg av', tgPickSlot: 'Velg minst ett tidspunkt.',
+    tgSlotCount: '{n} påmeldt', tgSlotClosed: 'stengt',
+    tgDayToday: 'Gjelder i dag.', tgDayNext: 'Påmeldingen for i dag er stengt - dette gjelder {d}.',
+    tgInPool: 'Du er påmeldt tilfeldig lunsj {d} kl. {t}. Gruppen settes sammen en halvtime før - kom tilbake hit da.',
+    tgDayWordToday: 'i dag', tgAnd: ' eller ', tgChange: 'Endre',
     tgInPoolOff: 'Meld av', tgAlone: 'Ingen andre meldte seg på tilfeldig lunsj kl. {t} i dag. Prøv igjen en annen dag!',
     tgRandomGroup: 'Tilfeldig lunsj - si hei til hverandre! 👋', tgOpenTag: 'åpen', tgPrivateTag: 'privat',
     tgShareHint: 'Del lenken med dem du vil spise med.', tgGone: 'Gruppen finnes ikke lenger - grupper gjelder bare for i dag.',
@@ -1164,9 +1168,13 @@ const CUI = {
     tgOpenCheck: 'Open group - show it on the front page so others can join',
     tgCreateBtn: 'Create group', tgJoinTitle: 'Join “{g}”', tgJoinBtn: 'Join',
     tgRandomTitle: 'Find a lunch buddy',
-    tgRandomIntro: 'Sign up for a time. Half an hour before, everyone signed up is put into random groups of 2-4, and your group shows up here.',
-    tgRandomBtn: 'Sign me up', tgSlotCount: '{n} signed up', tgSlotClosed: 'closed',
-    tgInPool: 'You are signed up for random lunch at {t}. Groups are made at {c} - come back here then.',
+    tgRandomIntro: 'Pick one or more times that suit you. Half an hour before each time, everyone signed up is put together {size}, and your group shows up here. If you are alone at one time, we try the next one you picked.',
+    tgSizeAll: 'in one group', tgSizeMax: 'in random groups of up to {n}',
+    tgRandomBtn: 'Sign me up', tgRandomSave: 'Save', tgRandomOff: 'Cancel my sign-up', tgPickSlot: 'Pick at least one time.',
+    tgSlotCount: '{n} signed up', tgSlotClosed: 'closed',
+    tgDayToday: 'For today.', tgDayNext: 'Sign-up for today is closed - this is for {d}.',
+    tgInPool: 'You are signed up for random lunch {d} at {t}. Your group is made half an hour before - come back here then.',
+    tgDayWordToday: 'today', tgAnd: ' or ', tgChange: 'Change',
     tgInPoolOff: 'Cancel', tgAlone: 'Nobody else signed up for random lunch at {t} today. Try again another day!',
     tgRandomGroup: 'Random lunch - say hi to each other! 👋', tgOpenTag: 'open', tgPrivateTag: 'private',
     tgShareHint: 'Share the link with the people you want to eat with.', tgGone: 'The group no longer exists - groups only last for today.',
@@ -1382,7 +1390,7 @@ function renderTgButton() {
   $('#tgBtnLabel').textContent = ct().tgBtn;
   btn.title = ct().tgBtn;
   btn.setAttribute('aria-label', ct().tgBtn);
-  const n = (tg.data.mine?.length || 0) + (tg.data.myPool ? 1 : 0);
+  const n = (tg.data.mine?.length || 0) + (tg.data.mySlots?.length ? 1 : 0);
   const badge = $('#tgBtnBadge');
   badge.hidden = !n;
   badge.textContent = n;
@@ -1426,13 +1434,17 @@ function renderTogether() {
   if (tg.viewGroup && !mineIds.has(tg.viewGroup.id)) body.appendChild(groupCard(tg.viewGroup));
   d.mine.forEach(g => body.appendChild(groupCard(g)));
 
-  if (d.myPool) {
-    const slot = d.slots.find(s => s.time === d.myPool);
+  if (d.mySlots?.length) {
     const p = el('div', 'tg-pool');
-    p.appendChild(el('span', null, '🎲 ' + fill(ct().tgInPool, { t: d.myPool, c: slot?.closesAt || '' })));
+    p.appendChild(el('span', null, '🎲 ' + fill(ct().tgInPool, { d: signupDayText(d.signup), t: d.mySlots.join(ct().tgAnd) })));
+    const change = el('button', 'btn btn-ghost btn-xs', ct().tgRandomSave);
+    change.type = 'button';
+    change.textContent = ct().tgChange;
+    change.onclick = openRandom;
     const off = el('button', 'btn btn-ghost btn-xs', ct().tgInPoolOff);
     off.type = 'button';
-    off.onclick = async () => { await tgApi('/api/random', { slot: '' }); refreshTogether(); };
+    off.onclick = async () => { await tgApi('/api/random', { slots: [] }); refreshTogether(); };
+    p.appendChild(change);
     p.appendChild(off);
     body.appendChild(p);
   }
@@ -1596,30 +1608,43 @@ function openJoin(g) {
   });
 }
 
+function signupDayText(signup) {
+  if (!signup || signup.today) return ct().tgDayWordToday;
+  return new Date(signup.date + 'T12:00:00').toLocaleDateString(state.lang === 'en' ? 'en-GB' : 'nb-NO',
+    { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
 function openRandom() {
   track('tilfeldig_dialog');
+  const d = tg.data || {};
   const name = nameInput();
   const slots = el('div', 'tg-slots');
-  let chosen = null;
-  (tg.data?.slots || []).forEach(s => {
-    const b = el('button', 'tg-slot');
+  const chosen = new Set(d.mySlots || []);
+  const had = chosen.size > 0;
+  (d.slots || []).forEach(s => {
+    const b = el('button', 'tg-slot' + (chosen.has(s.time) ? ' is-on' : ''));
     b.type = 'button';
     b.disabled = s.closed;
+    b.setAttribute('aria-pressed', chosen.has(s.time) ? 'true' : 'false');
     b.appendChild(el('b', null, s.time));
     b.appendChild(el('span', null, s.closed ? ct().tgSlotClosed : fill(ct().tgSlotCount, { n: s.count })));
     b.onclick = () => {
-      chosen = s.time;
-      slots.querySelectorAll('.tg-slot').forEach(x => x.classList.toggle('is-on', x === b));
+      if (chosen.has(s.time)) chosen.delete(s.time); else chosen.add(s.time);
+      b.classList.toggle('is-on', chosen.has(s.time));
+      b.setAttribute('aria-pressed', chosen.has(s.time) ? 'true' : 'false');
     };
-    if (!s.closed && !chosen) { chosen = s.time; b.classList.add('is-on'); }
     slots.appendChild(b);
   });
-  const intro = el('p', 'tg-note', ct().tgRandomIntro);
-  modalForm(ct().tgRandomTitle, [intro, field(ct().tgYourName, name, ct().tgNameHint), slots], ct().tgRandomBtn, async () => {
-    if (!chosen) throw new Error(ct().tgSlotClosed);
-    saveName(name.value.trim());
-    await tgApi('/api/random', { slot: chosen, name: name.value });
-  });
+  const size = d.maxSize >= 2 ? fill(ct().tgSizeMax, { n: d.maxSize }) : ct().tgSizeAll;
+  const intro = el('p', 'tg-note', fill(ct().tgRandomIntro, { size }));
+  const dayLine = el('p', 'tg-day', d.signup?.today === false
+    ? fill(ct().tgDayNext, { d: signupDayText(d.signup) }) : ct().tgDayToday);
+  modalForm(ct().tgRandomTitle, [intro, field(ct().tgYourName, name, ct().tgNameHint), dayLine, slots],
+    had ? ct().tgRandomSave : ct().tgRandomBtn, async () => {
+      if (!chosen.size && !had) throw new Error(ct().tgPickSlot);
+      saveName(name.value.trim());
+      await tgApi('/api/random', { slots: [...chosen], name: name.value });
+    });
 }
 
 if (grpModal) {
@@ -2503,9 +2528,9 @@ const SEASON_FX = {
 // regn gir regndråper, snø gir snø, sludd litt av begge, og sol gir en varm
 // glød i hjørnet i stedet for snø. Overskyet: sesongens vanlige pynt.
 const WEATHER_FX = {
-  rain: { count: 34, kind: 'drop' },
+  rain: { count: 18, kind: 'drop' },
   snow: { count: 22 },
-  sleet: { count: 26, mix: true },
+  sleet: { count: 20, mix: true },
   sun: { sun: true }
 };
 
@@ -2533,10 +2558,10 @@ function renderSeasonFx() {
     if (drop) {
       const d = el('i', 'drop');
       d.style.left = (Math.random() * 100).toFixed(1) + '%';
-      d.style.setProperty('--size', (14 + Math.random() * 14).toFixed(0) + 'px');
-      d.style.setProperty('--drift', (-10 - Math.random() * 20).toFixed(0) + 'px');
-      d.style.animationDuration = (1.4 + Math.random() * 1.2).toFixed(2) + 's';
-      d.style.animationDelay = (-Math.random() * 3).toFixed(2) + 's';
+      d.style.setProperty('--size', (12 + Math.random() * 10).toFixed(0) + 'px');
+      d.style.setProperty('--drift', (-8 - Math.random() * 14).toFixed(0) + 'px');
+      d.style.animationDuration = (3.2 + Math.random() * 1.8).toFixed(2) + 's';
+      d.style.animationDelay = (-Math.random() * 5).toFixed(2) + 's';
       layer.appendChild(d);
       continue;
     }

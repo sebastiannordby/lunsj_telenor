@@ -397,6 +397,15 @@
         Grupper laget på forsiden og tilfeldig lunsj. Alt slettes ved midnatt.
         Slett en gruppe hvis navnet eller innholdet er upassende.
       </p>
+      <form class="admin-form" id="commForm">
+        <div class="field">
+          <label for="commMax">Maks antall per tilfeldig gruppe</label>
+          <input class="input" type="number" id="commMax" min="2" max="50" placeholder="Ingen grense">
+          <span class="push-fav-hint">Tomt felt: alle som er påmeldt samme tidspunkt havner i én gruppe. Med f.eks. 4 deles de i jevne grupper på opptil 4.</span>
+        </div>
+        <div class="admin-actions"><button type="submit" class="btn btn-ghost btn-sm">Lagre</button></div>
+        <p class="admin-status" id="commStatus" hidden></p>
+      </form>
       <div class="ev-list" id="grpList"></div>
     </section>
 

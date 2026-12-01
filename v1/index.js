@@ -2116,9 +2116,16 @@ app.post('/api/admin/events/import', requireAdmin, async (req, res) => {
 // å stemme og forlate - den vises aldri til andre.
 
 const GROUPS_FILE = path.join(__dirname, 'groups.json');
-const RANDOM_SLOTS = ['11:00', '11:30', '12:00'];
+const RANDOM_SLOTS = ['10:30', '11:00', '11:30', '12:00', '12:30'];
 const MATCH_BEFORE_MIN = 30;
 const GROUP_MAX_MEMBERS = 12;
+// Innstillinger for tilfeldig lunsj (settes i admin). maxSize 0 = ingen grense:
+// alle som er påmeldt samme tidspunkt havner i én gruppe.
+const COMMUNITY_FILE = path.join(__dirname, 'community.json');
+async function readCommunity() {
+  try { return { randomMaxSize: 0, ...JSON.parse(await fs.readFile(COMMUNITY_FILE, 'utf-8')) }; }
+  catch { return { randomMaxSize: 0 }; }
+}
 const groupHits = new Map();
 let groupsState = null;
 
@@ -2129,8 +2136,26 @@ async function loadGroups() {
   if (!groupsState) {
     try { groupsState = JSON.parse(await fs.readFile(GROUPS_FILE, 'utf-8')); } catch { groupsState = {}; }
   }
-  if (groupsState.date !== todayKey()) groupsState = { date: todayKey(), groups: {}, pool: {}, matched: {} };
+  if (groupsState.date !== todayKey()) {
+    // Ny dag: påmeldinger gjort i går kveld (eller før helgen) for i dag flyttes inn
+    const carry = groupsState.next?.date === todayKey() ? groupsState.next.pool : {};
+    groupsState = { date: todayKey(), groups: {}, pool: carry || {}, matched: {}, matchedMe: [], next: null };
+  }
+  groupsState.matchedMe ||= [];
   return groupsState;
+}
+
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const slotClosed = (st, slot, minutes) => !!st.matched[slot] || minutes >= minutesOf(slot) - MATCH_BEFORE_MIN;
+
+/** Hvilken dag påmeldingen gjelder: i dag så lenge et tidspunkt er åpent,
+ *  ellers neste hverdag (f.eks. i kveld for i morgen, eller fredag for mandag). */
+function signupDay(st) {
+  const { weekday, minutes } = osloClock();
+  if (weekday <= 4 && RANDOM_SLOTS.some(s => !slotClosed(st, s, minutes))) return { date: st.date, today: true };
+  const next = addDays(st.date, weekday >= 4 ? 7 - weekday : 1);
+  if (st.next?.date !== next) st.next = { date: next, pool: {} };
+  return { date: next, today: false };
 }
 
 async function saveGroups() {
@@ -2167,40 +2192,54 @@ function publicGroup(g, me) {
   };
 }
 
-// Tilfeldig lunsj: sett sammen grupper en halvtime før hvert tidspunkt
+// Tilfeldig lunsj: sett sammen grupper en halvtime før hvert tidspunkt.
+// Man kan melde seg på flere tidspunkter. Den som blir satt i en gruppe,
+// tas ut av de senere tidspunktene. Er man alene på et tidspunkt, venter man
+// på det neste man har valgt - og først etter det siste får man beskjed.
 async function matchRandom() {
   const st = await loadGroups();
   const { weekday, minutes } = osloClock();
   if (weekday > 4) return;
   let changed = false;
+  const done = new Set(st.matchedMe);
   for (const slot of RANDOM_SLOTS) {
     if (st.matched[slot] || minutes < minutesOf(slot) - MATCH_BEFORE_MIN) continue;
-    const pool = [...(st.pool[slot] || [])];
+    const pool = (st.pool[slot] || []).filter(p => !done.has(p.me));
     st.matched[slot] = { at: new Date().toISOString(), groups: [], alone: [] };
     changed = true;
     if (pool.length < 2) {
-      st.matched[slot].alone = pool.map(p => p.me);
+      // Alene: bare «ingen fant deg» hvis dette var siste tidspunkt man valgte
+      st.matched[slot].alone = pool.filter(p => !RANDOM_SLOTS.some(s =>
+        minutesOf(s) > minutesOf(slot) && (st.pool[s] || []).some(q => q.me === p.me))).map(p => p.me);
       continue;
     }
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    // Grupper på 3-4; går det ikke opp, blir det noen på 2
+    // Uten grense: alle i én gruppe. Med grense: så jevne grupper som mulig,
+    // og aldri noen alene (blir det en rest på 1, legges den til en annen gruppe).
     const n = pool.length;
-    const count = n <= 4 ? 1 : Math.ceil(n / 4);
-    const buckets = Array.from({ length: count }, () => []);
+    const max = (await readCommunity()).randomMaxSize;
+    const count = max >= 2 ? Math.ceil(n / max) : 1;
+    let buckets = Array.from({ length: count }, () => []);
     pool.forEach((p, i) => buckets[i % count].push(p));
+    const single = buckets.findIndex(b => b.length === 1);
+    if (single >= 0 && buckets.length > 1) {
+      const [lonely] = buckets.splice(single, 1);
+      buckets[0].push(...lonely);
+    }
     buckets.forEach((b, i) => {
       const id = randomUUID().replace(/-/g, '').slice(0, 10);
       st.groups[id] = {
-        id, name: `Tilfeldig lunsj ${slot}` + (count > 1 ? ` (${i + 1})` : ''), time: slot, open: false, random: true,
+        id, name: `Tilfeldig lunsj ${slot}` + (buckets.length > 1 ? ` (${i + 1})` : ''), time: slot, open: false, random: true,
         owner: null, created: new Date().toISOString(),
         members: b.map(p => ({ me: p.me, name: p.name, vote: null, joined: new Date().toISOString() }))
       };
       st.matched[slot].groups.push(id);
+      b.forEach(p => { done.add(p.me); st.matchedMe.push(p.me); });
     });
-    console.log(`Tilfeldig lunsj ${slot}: ${n} personer i ${count} gruppe(r)`);
+    console.log(`Tilfeldig lunsj ${slot}: ${n} personer i ${buckets.length} gruppe(r)`);
   }
   if (changed) await saveGroups();
 }
@@ -2213,18 +2252,26 @@ app.get('/api/groups', async (req, res) => {
   const me = cleanMe(req.query.me);
   const { minutes } = osloClock();
   const groups = Object.values(st.groups);
-  const myPool = me ? RANDOM_SLOTS.find(s => (st.pool[s] || []).some(p => p.me === me)) || null : null;
+  const day = signupDay(st);
+  const pool = day.today ? st.pool : st.next.pool;
+  const done = new Set(st.matchedMe);
+  // Tidspunkter jeg venter på (i dag: bare de som ikke er satt sammen ennå)
+  const mySlots = me ? RANDOM_SLOTS.filter(s => (pool[s] || []).some(p => p.me === me)
+    && !(day.today && (st.matched[s] || done.has(me)))) : [];
   const myAlone = me ? RANDOM_SLOTS.find(s => st.matched[s]?.alone?.includes(me)) || null : null;
   res.json({
     date: st.date,
     open: groups.filter(g => g.open && minutesOf(g.time) + 60 > minutes).map(g => publicGroup(g, me)),
     mine: me ? groups.filter(g => g.members.some(m => m.me === me)).map(g => publicGroup(g, me)) : [],
+    signup: { date: day.date, today: day.today },
+    maxSize: (await readCommunity()).randomMaxSize,
     slots: RANDOM_SLOTS.map(s => ({
-      time: s, count: (st.pool[s] || []).length, matched: !!st.matched[s],
-      closesAt: (() => { const m = minutesOf(s) - MATCH_BEFORE_MIN; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; })(),
-      closed: !!st.matched[s] || minutes >= minutesOf(s) - MATCH_BEFORE_MIN
+      time: s, count: (pool[s] || []).length,
+      closesAt: hhmm(minutesOf(s) - MATCH_BEFORE_MIN),
+      closed: day.today && slotClosed(st, s, minutes),
+      mine: mySlots.includes(s)
     })),
-    myPool, myAlone
+    mySlots, myPool: mySlots[0] || null, myAlone
   });
 });
 
@@ -2305,37 +2352,55 @@ app.post('/api/groups/:id/:action', async (req, res) => {
   res.json(st.groups[g.id] ? publicGroup(st.groups[g.id], me) : { left: true });
 });
 
-// Tilfeldig lunsj: meld deg på / av et tidspunkt
+// Tilfeldig lunsj: meld deg på ett eller flere tidspunkter (erstatter forrige
+// valg). Tom liste = meld av. Gjelder i dag, eller neste hverdag når dagens
+// påmelding er stengt.
 app.post('/api/random', async (req, res) => {
   if (!originAllowed(req)) return res.status(403).json({ error: 'forbudt' });
   if (groupRateLimited(req, 100)) return res.status(429).json({ error: 'For mange forespørsler' });
   const me = cleanMe(req.body?.me);
-  const slot = String(req.body?.slot || '');
   const name = cleanLine(req.body?.name, 40);
+  const wanted = [...new Set((Array.isArray(req.body?.slots) ? req.body.slots : [req.body?.slot]).filter(Boolean).map(String))];
   if (!me) return res.status(400).json({ error: 'mangler id' });
+  if (wanted.some(s => !RANDOM_SLOTS.includes(s))) return res.status(400).json({ error: 'Ukjent tidspunkt' });
   const st = await loadGroups();
-  const { weekday, minutes } = osloClock();
-  for (const s of RANDOM_SLOTS) st.pool[s] = (st.pool[s] || []).filter(p => p.me !== me); // av alle først
-  if (slot) {
-    if (weekday > 4) return res.status(400).json({ error: 'Tilfeldig lunsj er bare på hverdager' });
-    if (!RANDOM_SLOTS.includes(slot)) return res.status(400).json({ error: 'Ukjent tidspunkt' });
-    if (st.matched[slot] || minutes >= minutesOf(slot) - MATCH_BEFORE_MIN) {
-      return res.status(409).json({ error: `Påmeldingen til ${slot} er stengt` });
-    }
-    if (!name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
-    st.pool[slot].push({ me, name, at: new Date().toISOString() });
-    bump(statsDay().events, 'tilfeldig_lunsj'); statsDirty = true;
+  const { minutes } = osloClock();
+  const day = signupDay(st);
+  const pool = day.today ? st.pool : st.next.pool;
+  if (day.today && wanted.some(s => slotClosed(st, s, minutes))) {
+    return res.status(409).json({ error: 'Påmeldingen til et av tidspunktene er stengt' });
   }
+  if (wanted.length && !name) return res.status(400).json({ error: 'Skriv inn navnet ditt' });
+  for (const s of RANDOM_SLOTS) {
+    if (day.today && slotClosed(st, s, minutes)) continue;   // allerede satt sammen - ikke rør
+    pool[s] = (pool[s] || []).filter(p => p.me !== me);
+    if (wanted.includes(s)) pool[s].push({ me, name, at: new Date().toISOString() });
+  }
+  if (wanted.length) { bump(statsDay().events, 'tilfeldig_lunsj'); statsDirty = true; }
   await saveGroups();
-  res.json({ ok: true, slot: slot || null });
+  res.json({ ok: true, date: day.date, slots: wanted });
 });
 
 app.get('/api/admin/groups', requireAdmin, async (req, res) => {
   const st = await loadGroups();
   res.json({
     groups: Object.values(st.groups).map(g => ({ id: g.id, name: g.name, time: g.time, open: g.open, random: !!g.random, members: g.members.map(m => m.name) })),
-    pool: Object.fromEntries(RANDOM_SLOTS.map(s => [s, (st.pool[s] || []).length]))
+    pool: Object.fromEntries(RANDOM_SLOTS.map(s => [s, (st.pool[s] || []).length])),
+    next: st.next ? { date: st.next.date, pool: Object.fromEntries(RANDOM_SLOTS.map(s => [s, (st.next.pool[s] || []).length])) } : null
   });
+});
+
+app.get('/api/admin/community', requireAdmin, async (req, res) => res.json(await readCommunity()));
+
+app.post('/api/admin/community', requireAdmin, async (req, res) => {
+  const raw = req.body?.randomMaxSize;
+  const max = raw === '' || raw == null ? 0 : parseInt(raw, 10);
+  if (!Number.isInteger(max) || max < 0 || max === 1 || max > 50) {
+    return res.status(400).json({ error: 'Skriv et tall fra 2 til 50, eller la feltet stå tomt for ingen grense' });
+  }
+  const next = { ...(await readCommunity()), randomMaxSize: max };
+  await fs.writeFile(COMMUNITY_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  res.json(next);
 });
 
 app.delete('/api/admin/groups/:id', requireAdmin, async (req, res) => {
@@ -2673,7 +2738,7 @@ const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, 'backups');
 const BACKUP_KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_FILES = [
   'vapid.json', 'push-subs.json', 'stats.json', 'feedback.json', 'state.json', 'banner.json',
-  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', '.env'
+  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', 'community.json', '.env'
 ];
 
 async function newestBackup() {

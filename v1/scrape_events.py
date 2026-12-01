@@ -39,6 +39,12 @@ DATE_RE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\b")
 TIME_RE = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b")
 RANGE_RE = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*[–\-]\s*([01]?\d|2[0-3])[:.]([0-5]\d)\b")
 CATEGORIES = {"social": "🎉", "wellness": "🧘", "talks": "🎤"}
+CATEGORY_RE = re.compile(r"\b(social|wellness|talks)\b", re.I)
+MONTHS = ["januar", "februar", "mars", "april", "mai", "juni", "juli",
+          "august", "september", "oktober", "november", "desember"]
+# «Onsdag 9. og torsdag 10. desember», «9.–10. desember», «9. til 11. des»
+SPAN_RE = re.compile(r"\b(\d{1,2})\.\s*(?:og|til|[–-])\s*(?:[a-zæøå]+dag\s+)?(\d{1,2})\.\s*(" +
+                     "|".join(m[:3] for m in MONTHS) + r")[a-zæøå]*", re.I)
 
 
 def fetch(url: str) -> str:
@@ -71,7 +77,8 @@ def list_events(html: str) -> list[dict]:
                 break
             card = card.parent
         parts = texts_of(BeautifulSoup(str(card), "html.parser"))
-        category = next((p.lower() for p in parts if p.lower() in CATEGORIES), None)
+        cm = CATEGORY_RE.search(" ".join(parts))
+        category = cm.group(1).lower() if cm else None
         found.append({"slug": m.group(1), "url": urljoin(BASE, href), "card": parts, "category": category})
     return found[:MAX_EVENTS]
 
@@ -104,13 +111,30 @@ def parse_event(html: str, listed: dict, today: date) -> dict | None:
     iso = parse_date(text, today)
     if not title or not iso:
         return None
-    after = text[m.end():] if m else text
-    t = TIME_RE.search(after)
-    time = f"{int(t.group(1)):02d}:{t.group(2)}" if t else ""
-    end_time = ""
+    # Tidsrommet i beskrivelsen («🕒 11:00 – 15:00») vinner over klokkeslettet
+    # i faktaboksen - der står det av og til feil (f.eks. 22:00).
     r = RANGE_RE.search(text)
-    if r and time and f"{int(r.group(1)):02d}:{r.group(2)}" == time:
+    if r:
+        time = f"{int(r.group(1)):02d}:{r.group(2)}"
         end_time = f"{int(r.group(3)):02d}:{r.group(4)}"
+    else:
+        after = text[m.end():] if m else text
+        t = TIME_RE.search(after)
+        time = f"{int(t.group(1)):02d}:{t.group(2)}" if t else ""
+        end_time = ""
+
+    # Flere dager: «Onsdag 9. og torsdag 10. desember»
+    end = ""
+    start = date.fromisoformat(iso)
+    for sp in SPAN_RE.finditer(text):
+        d1, d2 = int(sp.group(1)), int(sp.group(2))
+        mo = next(i for i, mn in enumerate(MONTHS, 1) if mn.startswith(sp.group(3).lower()))
+        if d1 == start.day and mo == start.month and d2 > d1:
+            try:
+                end = date(start.year, mo, d2).isoformat()
+            except ValueError:
+                pass
+            break
 
     # Sted: «S30», «ML33», «Auditorium, ML33» o.l. fra kortet i oversikten
     place = ""
@@ -133,7 +157,7 @@ def parse_event(html: str, listed: dict, today: date) -> dict | None:
         "title": title[:90],
         "titleEn": "",
         "date": iso,
-        "end": "",
+        "end": end,
         "time": time,
         "endTime": end_time,
         "place": place[:80],
@@ -174,7 +198,7 @@ def main():
             events.append(ev)
 
     for e in events:
-        print(f"  {e['date']} {e['time'] or '--:--'}{'-' + e['endTime'] if e['endTime'] else ''}  "
+        print(f"  {e['date']}{'..' + e['end'] if e['end'] else ''} {e['time'] or '--:--'}{'-' + e['endTime'] if e['endTime'] else ''}  "
               f"{e['emoji']} {e['title']}  [{e['place']}]")
     if failed:
         print("  Hoppet over:", ", ".join(failed))

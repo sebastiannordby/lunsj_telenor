@@ -1113,13 +1113,37 @@ fillEvent();
 
 // ------------------------------------------------------------------ lunsjgrupper
 
+async function loadCommunity() {
+  try {
+    const c = await api('api/admin/community');
+    $('#commMax').value = c.randomMaxSize >= 2 ? c.randomMaxSize : '';
+  } catch (e) {}
+}
+
+$('#commForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const status = $('#commStatus');
+  status.hidden = false;
+  try {
+    const c = await api('api/admin/community', { method: 'POST', body: JSON.stringify({ randomMaxSize: $('#commMax').value.trim() }) });
+    status.className = 'admin-status ok';
+    status.textContent = c.randomMaxSize >= 2 ? `Lagret: grupper på opptil ${c.randomMaxSize}.` : 'Lagret: ingen grense, én gruppe per tidspunkt.';
+  } catch (err) {
+    status.className = 'admin-status bad';
+    status.textContent = err.message;
+  }
+};
+
 async function loadGroupsAdmin() {
+  loadCommunity();
   const box = $('#grpList');
   try {
-    const { groups, pool } = await api('api/admin/groups');
+    const { groups, pool, next } = await api('api/admin/groups');
     box.textContent = '';
     const waiting = Object.entries(pool).filter(([, n]) => n).map(([s, n]) => `${s}: ${n}`).join(' · ');
-    box.appendChild(el('p', 'fb-empty', 'Venter på tilfeldig lunsj: ' + (waiting || 'ingen')));
+    box.appendChild(el('p', 'fb-empty', 'Påmeldt tilfeldig lunsj i dag: ' + (waiting || 'ingen')));
+    const nextW = next ? Object.entries(next.pool).filter(([, n]) => n).map(([s, n]) => `${s}: ${n}`).join(' · ') : '';
+    if (nextW) box.appendChild(el('p', 'fb-empty', `Påmeldt for ${next.date}: ${nextW}`));
     if (!groups.length) box.appendChild(el('p', 'fb-empty', 'Ingen grupper i dag.'));
     groups.forEach(g => {
       const row = el('div', 'fb-item');
