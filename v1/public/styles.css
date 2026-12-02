@@ -2029,8 +2029,36 @@ a.ev-row:hover .ev-title { text-decoration: underline; }
 /* Innspill-knappen skjules mens «Spis sammen»-panelet er åpent */
 body:has(#togetherSection:not([hidden])) .fb-launch { display: none; }
 /* Smal skjerm: «Spis sammen» blir bare 👥 (med tall), så verktøyraden får plass */
+/* «⋯»-menyen med søk, varsler og kopier */
+.more-menu { min-width: 220px; padding: 6px; }
+.more-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 10px; background: none;
+  color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.more-item[hidden] { display: none; }
+.more-item:hover, .more-item:focus-visible { background: var(--n-100); }
+.more-item svg { flex: none; }
+.more-item.is-on { color: var(--blue-500); }
+
+/* Øyet («Se menyen») står helt til høyre på åpningstidslinjen */
+.hours .menu-eye { margin-left: auto; width: 28px; height: 28px; }
+
+/* Smal skjerm: allergener, grupper, snurr og ⋯ på én linje */
 @media (max-width: 480px) {
-  #tgBtnLabel { display: none; }
+  .section-row { flex-wrap: nowrap; gap: 6px; }
+  .day-tools { gap: 6px; }
+  .section-row .btn { padding: var(--s1) 10px; }
+}
+@media (max-width: 360px) {
+  .section-row .btn svg, .tg-btn > span[aria-hidden] { display: none; }
 }
 .admin-pre { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: 10px; background: var(--n-100); font-size: 12px; white-space: pre-wrap; max-height: 220px; overflow: auto; }
 .admin-pre[hidden] { display: none; }
+
+/* Admin: små søyler per dag i funksjonslistene */
+.stat-spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; width: 90px; flex: none; }
+.vote-row:has(.stat-spark) .vote-name { flex: 1; }
+.stat-spark i { flex: 1; min-width: 1px; background: var(--blue-500); opacity: .55; border-radius: 1px; }
+.stat-today { font-size: 11px; color: var(--muted); width: 48px; text-align: right; flex: none; }
+.stat-spark + .stat-today + .vote-count { margin-left: 8px; }

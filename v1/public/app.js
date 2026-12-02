@@ -12,7 +12,7 @@ const UI = {
     mon: 'Mandag', tue: 'Tirsdag', wed: 'Onsdag', thu: 'Torsdag', fri: 'Fredag',
     monShort: 'Man', tueShort: 'Tir', wedShort: 'Ons', thuShort: 'Tor', friShort: 'Fre',
     todaySuffix: '(dagens)', copiedToast: 'Hele menyen er kopiert', voteTodayOnly: 'Du kan bare stemme på dagens meny.',
-    lunch: 'Lunsj', dinner: 'Middag', allergyToggle: 'Vis allergener',
+    lunch: 'Lunsj', dinner: 'Middag', allergyToggle: 'Allergener',
     voteLabel: '🙋 Jeg spiser her', votedLabel: '✓ Du spiser her', votesLabel: 'stemmer i dag', votesLabelOne: 'stemme i dag', votesShort: 'stemmer', votesShortOne: 'stemme',
     mapTitle: 'Hvor er kantinene?',
     mapSub: 'Hold musepekeren over en markør for å se menyen - eller trykk på den på mobil.',
@@ -30,7 +30,7 @@ const UI = {
     bakernFrameHint: 'Vises ikke menyen? Åpne den i ny fane.',
     lastUpdated: 'Sist oppdatert',
     allergyTodayOnly: 'Allergener vises kun for dagens meny',
-    wheelBtn: 'Velg for meg',
+    wheelBtn: 'Snurr',
     wheelTitle: 'Hvor skal vi spise?',
     wheelSub: 'Klarer du ikke bestemme deg? Ta med stedene du vurderer og spinn.',
     wheelSpin: 'Spinn hjulet',
@@ -54,10 +54,14 @@ const UI = {
     installed: 'Snarveien er lagt til',
     copyManual: 'Marker teksten og kopier (Ctrl/Cmd + C):', close: 'Lukk',
     noMenu: 'Ingen meny publisert.',
+    noMenuYet: 'Ikke lagt ut ennå.', noMenuChecked: 'Sist sjekket {t}.', noMenuToday: 'Ingen meny lagt ut i dag.',
+    noMenuPast: 'Ingen meny for denne dagen.', noMenuSameDay: 'Legges ut samme morgen.',
     fbButton: 'Innspill', fbTitle: 'Hva synes du om siden?',
     fbSub: 'Ris, ros eller ønsker - alle innspill leses. Du er anonym.',
     fbUp: 'Liker den', fbDown: 'Kan bli bedre', fbDetail: 'Skriv et innspill',
     fbPlaceholder: 'Hva liker du, hva savner du, eller hva kan bli bedre?', fbSend: 'Send innspill',
+    fbDownPlaceholder: 'Hva kan bli bedre? Skriv kort hva som ikke fungerer eller hva du savner.',
+    fbDownNeedText: 'Skriv hva som kan bli bedre, så vi vet hva vi skal fikse.',
     fbThanks: 'Takk for innspillet!', fbSending: 'Sender …',
     fbError: 'Kunne ikke sende - prøv igjen.',
     aboutBtn: 'Om siden', aboutTitle: 'Om denne løsningen',
@@ -90,7 +94,7 @@ const UI = {
     pushSaved: 'Lagret - du får varsel kl. {t}.', pushOffDone: 'Varselet er slått av.', pushTestSent: 'Testvarsel sendt.',
     pushDenied: 'Nettleseren har blokkert varsler for denne siden. Tillat varsler i nettleserens innstillinger og prøv igjen.',
     pushNeedDay: 'Velg minst én dag.', pushError: 'Noe gikk galt: {e}',
-    footerNote: 'Menyene hentes automatisk fra kjøkkenets egne filer, som før.'
+    footerNote: 'Menyene hentes automatisk fra kjøkkenets egne filer.'
   },
   en: {
     heading: 'LUNCH MENU FORNEBU',
@@ -102,7 +106,7 @@ const UI = {
     mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday',
     monShort: 'Mon', tueShort: 'Tue', wedShort: 'Wed', thuShort: 'Thu', friShort: 'Fri',
     todaySuffix: '(today)', copiedToast: 'The whole menu was copied', voteTodayOnly: 'You can only vote on today\u2019s menu.',
-    lunch: 'Lunch', dinner: 'Dinner', allergyToggle: 'Show allergens',
+    lunch: 'Lunch', dinner: 'Dinner', allergyToggle: 'Allergens',
     voteLabel: '🙋 Eating here', votedLabel: '✓ You\u2019re eating here', votesLabel: 'votes today', votesLabelOne: 'vote today', votesShort: 'votes', votesShortOne: 'vote',
     mapTitle: 'Where are the canteens?',
     mapSub: 'Hover a marker to see its menu - or tap it on mobile.',
@@ -120,7 +124,7 @@ const UI = {
     bakernFrameHint: 'Menu not showing? Open it in a new tab.',
     lastUpdated: 'Last updated',
     allergyTodayOnly: 'Allergens are only available for today\u2019s menu',
-    wheelBtn: 'Pick for me',
+    wheelBtn: 'Spin',
     wheelTitle: 'Where should we eat?',
     wheelSub: 'Can\u2019t decide? Keep the places you are considering and give it a spin.',
     wheelSpin: 'Spin the wheel',
@@ -144,10 +148,14 @@ const UI = {
     installed: 'Shortcut added',
     copyManual: 'Select the text and copy (Ctrl/Cmd + C):', close: 'Close',
     noMenu: 'No menu published.',
+    noMenuYet: 'Not published yet.', noMenuChecked: 'Last checked {t}.', noMenuToday: 'No menu published today.',
+    noMenuPast: 'No menu for this day.', noMenuSameDay: 'Published the same morning.',
     fbButton: 'Feedback', fbTitle: 'What do you think of the site?',
     fbSub: 'Praise, complaints or wishes - every suggestion is read. You are anonymous.',
     fbUp: 'I like it', fbDown: 'Could be better', fbDetail: 'Write a suggestion',
     fbPlaceholder: 'What do you like, what is missing, or what could be better?', fbSend: 'Send',
+    fbDownPlaceholder: 'What could be better? Tell us briefly what is not working or what you miss.',
+    fbDownNeedText: 'Tell us what could be better, so we know what to fix.',
     fbThanks: 'Thanks for the feedback!', fbSending: 'Sending \u2026',
     fbError: 'Could not send - please try again.',
     aboutBtn: 'About', aboutTitle: 'About this site',
@@ -180,7 +188,7 @@ const UI = {
     pushSaved: 'Saved - you will be notified at {t}.', pushOffDone: 'Notifications are turned off.', pushTestSent: 'Test notification sent.',
     pushDenied: 'The browser has blocked notifications for this site. Allow them in the browser settings and try again.',
     pushNeedDay: 'Pick at least one day.', pushError: 'Something went wrong: {e}',
-    footerNote: 'Menus are still pulled automatically from the kitchen\u2019s own files, same as before.'
+    footerNote: 'Menus are pulled automatically from the kitchen\u2019s own files.'
   }
 };
 
@@ -587,10 +595,33 @@ function f4yTab() {
   return showingToday() && new Date().getHours() >= 14 ? 'dinner' : 'lunch';
 }
 
+// Tom meny: si om den ikke er lagt ut ennå, om dagen er over, eller om stedet
+// bare legger ut samme dag - i stedet for et generelt «Ingen meny publisert».
+const WEEK_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
+function emptyMenuText(id) {
+  const today = todayWeekKey();
+  const day = activeDay();
+  if (showingToday()) {
+    const end = (placeInfo(id).lunchHours || placeInfo(id).hours || '').match(/(\d{1,2})[:.](\d{2})\s*$/);
+    const now = new Date();
+    if (end && now.getHours() * 60 + now.getMinutes() > +end[1] * 60 + +end[2]) return t().noMenuToday;
+    const gen = state.data?.generated ? new Date(state.data.generated) : null;
+    const checked = gen && !isNaN(gen) && gen.toDateString() === now.toDateString()
+      ? ' ' + fill(t().noMenuChecked, { t: gen.toLocaleTimeString(state.lang === 'en' ? 'en-GB' : 'nb-NO', { hour: '2-digit', minute: '2-digit' }) })
+      : '';
+    return t().noMenuYet + checked;
+  }
+  if (today && WEEK_KEYS.indexOf(day) < WEEK_KEYS.indexOf(today)) return t().noMenuPast;
+  // Steder uten ukesmeny (f.eks. Bakern) legger bare ut dagens meny
+  const week = state.data?.places?.[id]?.week?.[state.lang] || {};
+  if (!WEEK_KEYS.some(k => week[k]?.length)) return t().noMenuSameDay;
+  return t().noMenuYet;
+}
+
 function dishList(info) {
   const box = el('div', 'dishes');
   if (!info.dishes.length) {
-    box.appendChild(el('div', 'empty', t().noMenu));
+    box.appendChild(el('div', 'empty', emptyMenuText(info.id)));
     return box;
   }
   const names = ALLERGEN_NAMES[state.lang] || ALLERGEN_NAMES.no;
@@ -651,27 +682,26 @@ function canteenCard(info, withVote) {
   hours.appendChild(el('span', 'nowrap', shown.hours));
   hours.appendChild(openBadge(shown.hours));
   card.appendChild(hours);
+  const showingDinner = info.id === DINNER_HOST && f4yTab() === 'dinner';
+  const link = menuLink(shown.isDinner || showingDinner ? 'dinner' : info.id, info.name);
+  if (link) hours.appendChild(link);   // øyet står til høyre på åpningstidslinjen
   const chip = shown.isDinner ? null : groupChip(info.id);
   if (chip) card.appendChild(chip);
 
   card.appendChild(dishList(shown));
 
   card.style.setProperty('--place', info.color);   // hover-farge på «Se menyen»
-  const link = menuLink(shown.isDinner || (info.id === DINNER_HOST && f4yTab() === 'dinner') ? 'dinner' : info.id, info.name);
   // Stemmingen gjelder lunsjen - ikke vis den på middagsfanen
-  const showingDinner = info.id === DINNER_HOST && f4yTab() === 'dinner';
-  const foot = voteFoot(info, link, withVote && !showingDinner);
+  const foot = voteFoot(info, withVote && !showingDinner);
   if (foot) card.appendChild(foot);
   return card;
 }
 
-// Bunnlinjen i kortet: øyet («Se menyen») til venstre, stemmetall og
-// «Jeg spiser her» til høyre. Uten stemming står øyet alene på linjen.
-function voteFoot(info, link, withVote = true) {
-  if (!link && !withVote) return null;
+// Bunnlinjen i kortet: stemmetall og «Jeg spiser her». Vises bare når
+// stemming er slått på i admin (av som standard - få brukte den).
+function voteFoot(info, withVote = true) {
+  if (!withVote || !state.showVotes) return null;
   const foot = el('div', 'vote-foot');
-  if (link) foot.appendChild(link);
-  if (!withVote) return foot;
   {
     const count = state.votes[info.id] || 0;
     const mine = state.myVote === info.id;
@@ -774,6 +804,8 @@ function renderSideCard({ id, el: sel }) {
   hours.innerHTML = CLOCK;
   hours.appendChild(el('span', 'nowrap', lunch));
   hours.appendChild(openBadge(lunch));
+  const eye = menuLink(id, info.name);
+  if (eye) hours.appendChild(eye);
   card.appendChild(hours);
   const chip = groupChip(id);
   if (chip) card.appendChild(chip);
@@ -781,7 +813,7 @@ function renderSideCard({ id, el: sel }) {
   card.appendChild(dishList(info));
 
   // Forhåndsvisning i dialog; ny fane som reserve inne i dialogen
-  const foot = voteFoot(info, menuLink(id, info.name), showingToday());
+  const foot = voteFoot(info, showingToday());
   if (foot) card.appendChild(foot);
 }
 
@@ -945,7 +977,7 @@ function renderMap() {
       if (info.dishes.length) {
         info.dishes.forEach(d => dishes.appendChild(el('div', null, d)));
       } else {
-        dishes.appendChild(el('div', 'empty', t().noMenu));
+        dishes.appendChild(el('div', 'empty', emptyMenuText(id)));
       }
       pop.appendChild(dishes);
     }
@@ -1131,7 +1163,7 @@ const CUI = {
   no: {
     evTitle: 'Skjer på Fornebu', evToday: 'I dag', evTomorrow: 'I morgen', evWeek: '{n} senere denne uka',
     evOne: '1 senere denne uka', evNone: 'Ingenting meldt de neste dagene.', evMore: 'Les mer',
-    tgTitle: 'Spis sammen', tgBtn: 'Spis sammen', tgChip: '👥 {g} spiser her kl. {t} ({n})',
+    tgTitle: 'Spis sammen', tgBtn: 'Grupper', tgChip: '👥 {g} spiser her kl. {t} ({n})',
     tgIntro: 'Bestem hvor dere skal spise sammen, eller bli med andre - også folk du ikke kjenner ennå.',
     tgCreate: 'Lag gruppe', tgRandom: 'Finn lunsjpartner', tgOpen: 'Åpne grupper i dag - alle kan bli med',
     tgJoin: 'Bli med', tgLeave: 'Forlat gruppen', tgShare: 'Kopier lenke', tgCopied: 'Lenken er kopiert!',
@@ -1165,7 +1197,7 @@ const CUI = {
   en: {
     evTitle: 'Happening at Fornebu', evToday: 'Today', evTomorrow: 'Tomorrow', evWeek: '{n} later this week',
     evOne: '1 later this week', evNone: 'Nothing scheduled for the next few days.', evMore: 'Read more',
-    tgTitle: 'Eat together', tgBtn: 'Eat together', tgChip: '👥 {g} is eating here at {t} ({n})',
+    tgTitle: 'Eat together', tgBtn: 'Groups', tgChip: '👥 {g} is eating here at {t} ({n})',
     tgIntro: 'Decide where to eat together, or join others - including people you have not met yet.',
     tgCreate: 'Create group', tgRandom: 'Find a lunch buddy', tgOpen: 'Open groups today - anyone can join',
     tgJoin: 'Join', tgLeave: 'Leave group', tgShare: 'Copy link', tgCopied: 'Link copied!',
@@ -1757,6 +1789,7 @@ async function loadTraffic() {
     const d = await r.json();
     state.votes = d.votes || {};
     state.myVote = d.myVote || null;
+    state.showVotes = !!d.showVotes;
     renderCanteens();
     renderMap();
   } catch { /* trafikk er ikke kritisk */ }
@@ -1864,7 +1897,7 @@ function menuAsText() {
     if (info.dishes.length) {
       info.dishes.forEach(d => lines.push('  • ' + d));
     } else {
-      lines.push('  ' + t().noMenu);
+      lines.push('  ' + emptyMenuText(id));
     }
     lines.push('');
   });
@@ -1920,7 +1953,7 @@ function copyMenu() {
 
 // ------------------------------------------------------------------ feedback
 
-async function sendFeedback(kind, message) {
+async function sendFeedback(kind, message, vote) {
   track('tilbakemelding');
   const status = $('#fbStatus');
   status.textContent = t().fbSending;
@@ -1928,7 +1961,7 @@ async function sendFeedback(kind, message) {
     const r = await fetch('/api/feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, message })
+      body: JSON.stringify({ kind, message, vote })
     });
     if (!r.ok) throw new Error(r.status);
     status.textContent = t().fbThanks;
@@ -1942,6 +1975,7 @@ async function sendFeedback(kind, message) {
       // Tommelen er registrert, men fritekstfeltet skal bli stående
       $('#fbText').hidden = false;
       $('#fbDetail').hidden = true;
+      $('#fbMessage').placeholder = t().fbPlaceholder;
     }
   } catch {
     status.textContent = t().fbError;
@@ -1955,6 +1989,7 @@ function resetFeedback() {
   $('#fbText').hidden = true;
   $('#fbDetail').hidden = false;
   $('#fbStatus').textContent = '';
+  $('#fbMessage').placeholder = t().fbPlaceholder;
 }
 
 // --------------------------------------------------------------- statistikk
@@ -2149,12 +2184,26 @@ $$('[data-fb]').forEach(b => {
   b.onclick = () => {
     state.fbKind = b.dataset.fb;
     $$('[data-fb]').forEach(x => x.classList.toggle('picked', x === b));
-    sendFeedback(b.dataset.fb);
+    if (b.dataset.fb === 'down') {
+      // Tommel ned sendes ikke før det er skrevet en begrunnelse
+      $('#fbText').hidden = false;
+      $('#fbDetail').hidden = true;
+      $('#fbStatus').textContent = '';
+      $('#fbMessage').placeholder = t().fbDownPlaceholder;
+      $('#fbMessage').focus();
+    } else {
+      sendFeedback('up');
+    }
   };
 });
 $('#fbSend').onclick = () => {
   const msg = $('#fbMessage').value.trim();
-  if (msg) sendFeedback(state.fbKind || 'text', msg);
+  if (state.fbKind === 'down') {
+    if (msg.length < 3) { $('#fbStatus').textContent = t().fbDownNeedText; $('#fbMessage').focus(); return; }
+    sendFeedback('down', msg);
+  } else if (msg) {
+    sendFeedback('text', msg, state.fbKind === 'up' ? 'up' : null);
+  }
 };
 
 // ------------------------------------------------------------------ install
@@ -2487,7 +2536,7 @@ function toggleSearch(open) {
     input.focus();
     if (!input.value) $('#searchResults').textContent = '';
   } else {
-    $('#searchBtn').focus();
+    $('#moreBtn').focus();
   }
 }
 
@@ -2729,6 +2778,36 @@ if (seasonBtn && fxMenu) {
   });
 }
 
+// «⋯»-menyen: søk, varsler og kopier. Knappene inni har sine egne handlere;
+// menyen lukkes bare når et valg er gjort.
+const moreBtn = $('#moreBtn');
+const moreMenu = $('#moreMenu');
+function toggleMore(open) {
+  moreMenu.hidden = !open;
+  moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) track('flere_valg');
+}
+if (moreBtn && moreMenu) {
+  moreBtn.title = state.lang === 'en' ? 'More' : 'Flere valg';
+  moreBtn.setAttribute('aria-label', moreBtn.title);
+  moreBtn.onclick = e => { e.stopPropagation(); toggleMore(moreMenu.hidden); };
+  moreMenu.addEventListener('click', e => { if (e.target.closest('.more-item')) toggleMore(false); });
+  document.addEventListener('click', e => { if (!moreMenu.hidden && !moreMenu.contains(e.target)) toggleMore(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !moreMenu.hidden) { toggleMore(false); moreBtn.focus(); }
+  });
+}
+
+// Telling av knapper som ellers ikke telles: lenker med data-track, og noen få faste knapper
+document.addEventListener('click', e => {
+  const tr = e.target.closest('[data-track]');
+  if (tr) track(tr.dataset.track);
+  if (e.target.closest('#fbLaunch') && $('#fbPanel').hidden) track('innspill_apne');
+  if (e.target.closest('#aboutBtn')) track('om_siden');
+  if (e.target.closest('#siteBannerClose')) track('banner_lukk');
+  if (e.target.closest('#seasonToggle')) track('pynt_meny');
+}, true);
+
 // ------------------------------------------------------------------ push
 //
 // Daglig varsel med dagens meny, til et tidspunkt og dager hver bruker velger
@@ -2780,8 +2859,7 @@ async function initPush() {
 
 function syncPushBtn() {
   if (!pushBtn) return;
-  pushBtn.classList.toggle('btn-secondary', PUSH.on);
-  pushBtn.classList.toggle('btn-ghost', !PUSH.on);
+  pushBtn.classList.toggle('is-on', PUSH.on);
   pushBtn.title = t().pushBtn;
   pushBtn.setAttribute('aria-label', t().pushBtn);
 }
@@ -2840,7 +2918,7 @@ function togglePush(open) {
     renderPushModal();
     $('#pushClose').focus();
   } else {
-    pushBtn.focus();
+    $('#moreBtn').focus();
   }
 }
 

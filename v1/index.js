@@ -412,7 +412,7 @@ app.get('/api/traffic', async (req, res) => {
     res.setHeader('Set-Cookie',
       `lunsjsess=${newVoteSession()}; Path=/; Max-Age=${VOTE_SESSION_MS / 1000}; HttpOnly; SameSite=Lax`);
   }
-  res.json({ date: state.date, votes: state.votes, myVote: cookieVote(req) });
+  res.json({ date: state.date, votes: state.votes, myVote: cookieVote(req), showVotes: (await readCommunity()).showVotes });
 });
 
 app.post('/api/vote', async (req, res) => {
@@ -487,19 +487,22 @@ async function writeFeedback(list) {
 
 app.post('/api/feedback', async (req, res) => {
   const kind = String(req.body?.kind || '');
-  const message = String(req.body?.message || '').slice(0, 2000);
+  const message = String(req.body?.message || '').slice(0, 2000).trim();
+  // Fritekst etter en tommel opp sendes som 'text' med vote: 'up', så tommelen ikke telles to ganger
+  const vote = kind === 'text' && req.body?.vote === 'up' ? 'up' : kind === 'down' ? 'down' : null;
 
   // HTTP-headere må være ren ASCII - emoji sendes derfor som ntfy-tags,
   // ikke i Title. Æ/Ø/Å og emoji er trygt i selve body.
   const targets = {
     up: [NTFY_UP, 'Tommel opp', 'Noen liker lunsjmeny-siden 👍', '+1'],
-    down: [NTFY_DOWN, 'Kan bli bedre', 'Noen synes lunsjmeny-siden kan bli bedre 👎', '-1'],
-    text: [NTFY_TEXT, 'Nytt innspill', message, 'speech_balloon']
+    down: [NTFY_DOWN, 'Kan bli bedre', `👎 ${message}`, '-1'],
+    text: [NTFY_TEXT, 'Nytt innspill', (vote === 'up' ? '👍 ' : '') + message, 'speech_balloon']
   };
 
   const target = targets[kind];
-  if (!target || (kind === 'text' && !message.trim())) {
-    return res.status(400).json({ error: 'ugyldig tilbakemelding' });
+  // Tommel ned må ha en begrunnelse, ellers vet vi ikke hva som skal fikses
+  if (!target || ((kind === 'text' || kind === 'down') && message.length < 3)) {
+    return res.status(400).json({ error: kind === 'down' ? 'Skriv hva som kan bli bedre' : 'ugyldig tilbakemelding' });
   }
 
   const [topic, title, body, tag] = target;
@@ -507,13 +510,13 @@ app.post('/api/feedback', async (req, res) => {
   bump(statsDay().feedback ||= {}, kind);
   statsDirty = true;
 
-  if (kind === 'text') {
+  if (kind === 'text' || kind === 'down') {
     const key = clientKey(req), today = todayKey();
     const hit = feedbackHits.get(key);
     if (hit && hit.date === today && hit.n >= 20) return res.status(429).json({ error: 'for mange innspill i dag' });
     feedbackHits.set(key, { date: today, n: hit && hit.date === today ? hit.n + 1 : 1 });
     const list = await readFeedback();
-    list.unshift({ id: randomUUID().slice(0, 8), at: new Date().toISOString(), message: message.trim(), read: false });
+    list.unshift({ id: randomUUID().slice(0, 8), at: new Date().toISOString(), message, vote, read: false });
     await writeFeedback(list);
   }
 
@@ -1551,7 +1554,7 @@ const STATS_LIMIT_PER_CLIENT = 300; // hendelser per klient per dag
 const STAT_EVENTS = new Set([
   'dag', 'sprak', 'allergener', 'se_menyen', 'middagsfane', 'kart', 'hjul',
   'kopier', 'push_pa', 'push_av', 'tilbakemelding', 'installer',
-  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'teams_chat', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
+  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'teams_chat', 'flere_valg', 'innspill_apne', 'om_siden', 'banner_lukk', 'pynt_meny', 'kantinekort', 'iss_meny', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
 ]);
 const STAT_PLACES = new Set(['m', 'fresh4you', 'bakern', 'cafem', 'dinner', '']);
 const STAT_DAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri']);
@@ -1559,7 +1562,7 @@ const BOT_EVENTS = new Set([
   'lunsj', 'middag', 'bakern', 'meny', 'allergi', 'imorgen', 'ukedag',
   'kantine', 'cafem', 'gjovik', 'kaffe', 'hjelp', 'favoritt', 'sok', 'favoritt_sendt',
   'knapp_middag', 'knapp_allergi', 'knapp_oppdater', 'knapp_bakern', 'knapp_cafem', 'knapp_annet', 'paaminnelse', 'knapp',
-  'paaminnelse_sendt', 'morgenpost', 'annet'
+  'paaminnelse_sendt', 'morgenpost', 'annet', 'knapp_i_morgen', 'streetfood', 'ukesrapport', 'easteregg', 'lunch'
 ]);
 
 let stats = null;
@@ -2123,8 +2126,9 @@ const GROUP_MAX_MEMBERS = 12;
 // alle som er påmeldt samme tidspunkt havner i én gruppe.
 const COMMUNITY_FILE = path.join(__dirname, 'community.json');
 async function readCommunity() {
-  try { return { randomMaxSize: 0, ...JSON.parse(await fs.readFile(COMMUNITY_FILE, 'utf-8')) }; }
-  catch { return { randomMaxSize: 0 }; }
+  // showVotes: «Jeg spiser her» på kortene. Av som standard - få brukte den.
+  try { return { randomMaxSize: 0, showVotes: false, ...JSON.parse(await fs.readFile(COMMUNITY_FILE, 'utf-8')) }; }
+  catch { return { randomMaxSize: 0, showVotes: false }; }
 }
 const groupHits = new Map();
 let groupsState = null;
@@ -2423,12 +2427,17 @@ app.get('/api/admin/groups', requireAdmin, async (req, res) => {
 app.get('/api/admin/community', requireAdmin, async (req, res) => res.json(await readCommunity()));
 
 app.post('/api/admin/community', requireAdmin, async (req, res) => {
-  const raw = req.body?.randomMaxSize;
-  const max = raw === '' || raw == null ? 0 : parseInt(raw, 10);
-  if (!Number.isInteger(max) || max < 0 || max === 1 || max > 50) {
-    return res.status(400).json({ error: 'Skriv et tall fra 2 til 50, eller la feltet stå tomt for ingen grense' });
+  // Hvert felt er valgfritt, så skjemaene i admin kan lagre hver sin del
+  const next = await readCommunity();
+  if ('randomMaxSize' in (req.body || {})) {
+    const raw = req.body.randomMaxSize;
+    const max = raw === '' || raw == null ? 0 : parseInt(raw, 10);
+    if (!Number.isInteger(max) || max < 0 || max === 1 || max > 50) {
+      return res.status(400).json({ error: 'Skriv et tall fra 2 til 50, eller la feltet stå tomt for ingen grense' });
+    }
+    next.randomMaxSize = max;
   }
-  const next = { ...(await readCommunity()), randomMaxSize: max };
+  if ('showVotes' in (req.body || {})) next.showVotes = !!req.body.showVotes;
   await fs.writeFile(COMMUNITY_FILE, JSON.stringify(next, null, 2), 'utf-8');
   res.json(next);
 });

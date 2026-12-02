@@ -90,7 +90,6 @@
 
   <header class="page-head">
     <div class="datestamp" id="datestamp"></div>
-    <p class="lede" data-t="sub"></p>
   </header>
 
   <div class="today-events" id="todayEvents" hidden></div>
@@ -107,22 +106,33 @@
     <div class="day-tools">
       <button type="button" class="btn btn-ghost btn-sm icon-btn tg-btn" id="tgBtn" hidden>
         <span aria-hidden="true">👥</span>
-        <span id="tgBtnLabel">Spis sammen</span>
+        <span id="tgBtnLabel">Grupper</span>
         <span class="tg-btn-badge" id="tgBtnBadge" hidden></span>
       </button>
       <button type="button" class="btn btn-ghost btn-sm icon-btn" id="wheelBtn">
         <svg viewBox="0 0 24 24" class="ico-14"><circle cx="12" cy="12" r="9"/><path d="M12 3v9"/><path d="m20 16-8-4"/><path d="m4 16 8-4"/></svg>
         <span data-t="wheelBtn"></span>
       </button>
-      <button type="button" class="btn btn-ghost btn-icon-only" id="searchBtn">
-        <svg viewBox="0 0 24 24" class="ico-16"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon-only" id="pushBtn" hidden>
-        <svg viewBox="0 0 24 24" class="ico-16"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-      </button>
-      <button type="button" class="btn btn-ghost btn-icon-only" id="copyBtn">
-        <svg viewBox="0 0 24 24" class="ico-16"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      </button>
+      <!-- Søk, varsler og kopier ligger samlet bak «⋯» -->
+      <div class="fx-menu-wrap more-wrap">
+        <button type="button" class="btn btn-ghost btn-icon-only" id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">
+          <svg viewBox="0 0 24 24" class="ico-16"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
+        </button>
+        <div class="fx-menu more-menu" id="moreMenu" role="menu" hidden>
+          <button type="button" class="more-item" id="searchBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" class="ico-16"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span data-t="searchBtn"></span>
+          </button>
+          <button type="button" class="more-item" id="pushBtn" role="menuitem" hidden>
+            <svg viewBox="0 0 24 24" class="ico-16"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span data-t="pushBtn"></span>
+          </button>
+          <button type="button" class="more-item" id="copyBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" class="ico-16"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span data-t="copyMenu"></span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="avoid-panel" id="avoidPanel" hidden></div>
@@ -197,12 +207,12 @@
   </div>
 
   <div class="footer-links">
-    <a href="https://iss.kantinebetaling.no/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm icon-btn">
+    <a href="https://iss.kantinebetaling.no/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm icon-btn" data-track="kantinekort">
       <svg viewBox="0 0 24 24" class="ico-14"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
       <span data-t="topUpCard"></span>
     </a>
     <a href="https://widget.inisign.com/Widget/Customers/Customer.aspx?token=025c84b2-c0d6-4822-9e86-a6674ac24eb7"
-       target="_blank" rel="noopener" class="btn btn-ghost icon-btn">
+       target="_blank" rel="noopener" class="btn btn-ghost icon-btn" data-track="iss_meny">
       <svg viewBox="0 0 24 24" class="ico-16"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
       <span data-t="issOriginal"></span>
     </a>
@@ -384,7 +394,8 @@
   </div>
 
   <button type="button" class="btn btn-primary icon-btn fb-launch" id="fbLaunch">
-    <svg viewBox="0 0 24 24" class="ico-16"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <!-- Lyspære: «har du en idé?» -->
+    <svg viewBox="0 0 24 24" class="ico-16"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>
     <span data-t="fbButton"></span>
   </button>
 </div>

@@ -292,7 +292,25 @@ function voteMsg(text, bad) {
   s.hidden = !text;
 }
 
+// Bryter: vis/skjul stemmingen på forsiden (lagres i community.json)
+async function loadShowVotes() {
+  try { $('#showVotes').checked = !!(await api('api/admin/community')).showVotes; } catch (e) {}
+}
+$('#showVotes').onchange = async e => {
+  const status = $('#showVotesStatus');
+  status.hidden = false;
+  try {
+    const c = await api('api/admin/community', { method: 'POST', body: JSON.stringify({ showVotes: e.target.checked }) });
+    status.className = 'admin-status ok';
+    status.textContent = c.showVotes ? 'Stemmingen vises på forsiden.' : 'Stemmingen er skjult på forsiden.';
+  } catch (err) {
+    status.className = 'admin-status bad';
+    status.textContent = err.message;
+  }
+};
+
 async function loadVotes() {
+  loadShowVotes();
   const list = $('#voteList');
   try {
     const v = await api('api/admin/votes');
@@ -820,9 +838,10 @@ async function saveTheme(mode) {
 const STAT_LABELS = {
   dag: 'Bytter ukedag', sprak: 'Bytter språk', allergener: 'Viser allergener',
   se_menyen: '«Se menyen» (øyet)', middagsfane: 'Middagsfanen', kart: 'Trykk på kartet',
-  hjul: 'Lykkehjulet', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
+  hjul: 'Snurr (lykkehjulet)', flere_valg: 'Åpner «⋯»-menyen', innspill_apne: 'Åpner «Innspill»', om_siden: 'Åpner «Om siden»',
+  banner_lukk: 'Lukker banneret', pynt_meny: 'Åpner pynt-menyen', kantinekort: 'Fyll på kantinekort', iss_meny: 'Original ISS-meny', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
   push_av: 'Slår av push', tilbakemelding: 'Tilbakemelding', installer: 'Installer-knappen',
-  sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Spis sammen»', teams_chat: 'Åpner Teams-chat for gruppe', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
+  sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Grupper»', teams_chat: 'Åpner Teams-chat for gruppe', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
   stem: 'Stemmer', kafeer: 'Åpner «Kafeer og bakeri»', allergifilter: 'Velger allergen å unngå', sok: 'Åpner menysøket', favoritt: 'Lagrer favoritter'
 };
 const BOT_LABELS = {
@@ -833,7 +852,8 @@ const BOT_LABELS = {
   knapp_bakern: 'knapp: Bakern (gamle kort)', knapp_cafem: 'knapp: Cafe M (gamle kort)', knapp_annet: 'knapp: annet', sok: 'sist / søk', favoritt_sendt: 'favorittvarsler sendt',
   gjovik: 'gjøvik', kaffe: 'kaffe', hjelp: 'hjelp', paaminnelse: 'påminnelse-kommandoer',
   knapp: 'knappetrykk', paaminnelse_sendt: 'påminnelser sendt', morgenpost: 'morgenposter',
-  annet: 'annet'
+  annet: 'annet', knapp_i_morgen: 'knapp: I morgen', streetfood: 'eat the street', ukesrapport: 'ukesrapport',
+  easteregg: 'eastereggs (!roll, /tnt …)', lunch: 'lunch'
 };
 const PLACE_LABELS = { m: 'Kantine M', fresh4you: 'Fresh 4 You', bakern: 'Bakern', cafem: 'Cafe M', dinner: 'Middag' };
 const DAY_LABELS = { mon: 'man', tue: 'tir', wed: 'ons', thu: 'tor', fri: 'fre' };
@@ -844,14 +864,30 @@ function sumMaps(days, key) {
   return out;
 }
 
-function statRows(box, entries, labels = {}, sort = true) {
+// daily (valgfri): [{date, map}] - gir en liten søyle per dag ved siden av tallet,
+// så man ser om noe brukes mer eller mindre over tid, ikke bare totalen.
+function statRows(box, entries, labels = {}, sort = true, daily = null) {
   box.textContent = '';
   const list = entries.filter(([, v]) => v > 0);
   if (sort) list.sort((a, b) => b[1] - a[1]);
-  if (!list.length) { box.appendChild(el('div', 'vote-row vote-detail', 'Ingen data ennå')); return; }
+  if (!list.length) { box.appendChild(el('div', 'vote-row vote-detail', 'Ingen data i perioden')); return; }
   list.forEach(([k, v]) => {
     const row = el('div', 'vote-row');
     row.appendChild(el('span', 'vote-name', labels[k] || k));
+    if (daily && daily.length > 1) {
+      const vals = daily.map(d => d.map?.[k] || 0);
+      const max = Math.max(1, ...vals);
+      const spark = el('span', 'stat-spark');
+      vals.forEach((n, i) => {
+        const b = el('i');
+        b.style.height = n ? Math.max(12, Math.round(n / max * 100)) + '%' : '2px';
+        b.title = `${daily[i].date.slice(8)}.${daily[i].date.slice(5, 7)}: ${n}`;
+        spark.appendChild(b);
+      });
+      row.appendChild(spark);
+      const last = vals[vals.length - 1];
+      row.appendChild(el('span', 'stat-today', last ? 'i dag ' + last : ''));
+    }
     row.appendChild(el('span', 'vote-count', String(v)));
     box.appendChild(row);
   });
@@ -878,11 +914,13 @@ function statBars(box, items, { tall = false } = {}) {
 }
 
 async function loadStats() {
-  const days = Number(($('input[name="statsDays"]:checked') || {}).value || 30);
+  const pick = ($('input[name="statsDays"]:checked') || {}).value || '30';
+  const days = pick === 'yday' ? 2 : Number(pick);
   const status = $('#statsStatus');
   try {
     const data = await api('api/admin/stats?days=' + days);
-    const list = data.days;
+    // «I går»: bare den første av de to dagene
+    const list = pick === 'yday' ? data.days.slice(0, 1) : data.days;
     // Snittet regnes bare over hele hverdager: ikke i dag (dagen er ikke over)
     // og ikke dagen statistikken startet (bare delvis talt).
     const weekdays = list.filter(d => {
@@ -922,9 +960,11 @@ async function loadStats() {
     statBars($('#statsHours'), hourItems);
 
     const events = sumMaps(list, 'events');
-    statRows($('#statsEvents'), Object.entries(events), STAT_LABELS);
-    statRows($('#statsBot'), Object.entries(sumMaps(list, 'bot')), BOT_LABELS);
-    statRows($('#statsVotes'), Object.entries(sumMaps(list, 'votes')), PLACE_LABELS);
+    const per = key => list.map(d => ({ date: d.date, map: d[key] || {} }));
+    statRows($('#statsEvents'), Object.entries(events), STAT_LABELS, true, per('events'));
+    statRows($('#statsBot'), Object.entries(sumMaps(list, 'bot')), BOT_LABELS, true, per('bot'));
+    statRows($('#statsVotes'), Object.entries(sumMaps(list, 'votes')), PLACE_LABELS, true, per('votes'));
+    statRows($('#statsFeedback'), Object.entries(sumMaps(list, 'feedback')), { up: '👍 Liker den', down: '👎 Kan bli bedre', text: '💬 Skrevet innspill' }, true, per('feedback'));
 
     const lang = sumMaps(list, 'lang');
     const dev = sumMaps(list, 'devices');
@@ -974,7 +1014,7 @@ async function loadFeedback() {
     list.slice(0, 100).forEach(f => {
       const row = el('div', 'fb-item' + (f.read ? '' : ' is-unread'));
       const head = el('div', 'fb-item-head');
-      head.appendChild(el('span', 'fb-time', fbTime(f.at)));
+      head.appendChild(el('span', 'fb-time', (f.vote === 'down' ? '👎 ' : f.vote === 'up' ? '👍 ' : '') + fbTime(f.at)));
       const read = el('button', 'btn btn-ghost btn-xs', f.read ? 'Marker ulest' : 'Marker lest');
       read.type = 'button';
       read.onclick = async () => {

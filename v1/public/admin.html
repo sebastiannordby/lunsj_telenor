@@ -112,6 +112,8 @@
       </p>
       <div class="admin-form">
         <div class="seg" id="statsSeg">
+          <label class="seg-opt"><input type="radio" name="statsDays" value="1"><span>I dag</span></label>
+          <label class="seg-opt"><input type="radio" name="statsDays" value="yday"><span>I går</span></label>
           <label class="seg-opt"><input type="radio" name="statsDays" value="7"><span>7 dager</span></label>
           <label class="seg-opt"><input type="radio" name="statsDays" value="30" checked><span>30 dager</span></label>
           <label class="seg-opt"><input type="radio" name="statsDays" value="90"><span>90 dager</span></label>
@@ -125,7 +127,8 @@
       <div class="stats-cols">
         <div><h3 class="admin-h3">Funksjoner</h3><div class="admin-vote-list" id="statsEvents"></div></div>
         <div><h3 class="admin-h3">Webex-boten</h3><div class="admin-vote-list" id="statsBot"></div></div>
-        <div><h3 class="admin-h3">Stemmer totalt</h3><div class="admin-vote-list" id="statsVotes"></div></div>
+        <div><h3 class="admin-h3">Stemmer</h3><div class="admin-vote-list" id="statsVotes"></div></div>
+        <div><h3 class="admin-h3">Innspill</h3><div class="admin-vote-list" id="statsFeedback"></div></div>
         <div><h3 class="admin-h3">Fordeling</h3><div class="admin-vote-list" id="statsSplit"></div></div>
       </div>
       <p class="admin-status" id="statsStatus" hidden></p>
@@ -138,6 +141,11 @@
         Nullstill hvis tallene er tuklet med. Stemmene nullstilles ellers
         automatisk hver midnatt.
       </p>
+      <label class="push-only" style="margin-bottom:var(--s3)">
+        <input type="checkbox" id="showVotes">
+        <span>Vis «Jeg spiser her» og stemmetall på kortene på forsiden</span>
+      </label>
+      <p class="admin-status" id="showVotesStatus" hidden></p>
       <div class="admin-vote-list" id="voteList"></div>
 
       <h3 class="admin-h3">Hvor stemmene kommer fra</h3>
