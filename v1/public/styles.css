@@ -2078,3 +2078,34 @@ body:has(#togetherSection:not([hidden])) .fb-launch { display: none; }
 .vote-row:has(.stat-spark) .vote-name { flex: 1; }
 .stat-spark i { flex: 1; min-width: 1px; background: var(--blue-500); opacity: .55; border-radius: 1px; }
 .stat-today { font-size: 11px; color: var(--muted); text-align: right; white-space: nowrap; }
+
+/* Sammenleggbare telefoner (iPhone Duo) og telefoner med hakk: siden tegnes helt
+   ut i kantene (viewport-fit=cover), men innholdet holdes unna systemfeltene */
+@supports (padding: env(safe-area-inset-left)) {
+  .nav {
+    padding-left: max(var(--s4), env(safe-area-inset-left));
+    padding-right: max(var(--s4), env(safe-area-inset-right));
+    padding-top: max(var(--s3), env(safe-area-inset-top));
+  }
+  .wrap {
+    padding-left: max(var(--s4), env(safe-area-inset-left));
+    padding-right: max(var(--s4), env(safe-area-inset-right));
+  }
+  .fb-dock {
+    right: max(var(--s4), env(safe-area-inset-right));
+    bottom: max(var(--s4), env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 620px) {
+  @supports (padding: env(safe-area-inset-left)) {
+    .nav {
+      padding-left: max(var(--s3), env(safe-area-inset-left));
+      padding-right: max(var(--s3), env(safe-area-inset-right));
+    }
+  }
+}
+@media (min-width: 621px) and (max-width: 1464px) {
+  @supports (padding: env(safe-area-inset-right)) {
+    .wrap { padding-right: calc(84px + env(safe-area-inset-right)); }
+  }
+}

@@ -16,6 +16,7 @@ const UI = {
     voteLabel: '🙋 Jeg spiser her', votedLabel: '✓ Du spiser her', votesLabel: 'stemmer i dag', votesLabelOne: 'stemme i dag', votesShort: 'stemmer', votesShortOne: 'stemme',
     mapTitle: 'Hvor er kantinene?',
     mapSub: 'Hold musepekeren over en markør for å se menyen - eller trykk på den på mobil.',
+    mapSubTouch: 'Trykk på en markør for å se menyen.',
     mapEmpty: 'Velg et sted i kartet over.',
     staticMenu: 'Ny meny hver dag', buildingLabel: 'Bygg', cafeLabel: 'Kafé',
     openLabel: 'Åpent', lunchWindow: 'lunsjtilbudet gjelder',
@@ -110,6 +111,7 @@ const UI = {
     voteLabel: '🙋 Eating here', votedLabel: '✓ You\u2019re eating here', votesLabel: 'votes today', votesLabelOne: 'vote today', votesShort: 'votes', votesShortOne: 'vote',
     mapTitle: 'Where are the canteens?',
     mapSub: 'Hover a marker to see its menu - or tap it on mobile.',
+    mapSubTouch: 'Tap a marker to see its menu.',
     mapEmpty: 'Pick a spot on the map above.',
     staticMenu: 'New menu every day', buildingLabel: 'Building', cafeLabel: 'Café',
     openLabel: 'Open', lunchWindow: 'lunch offer served',
@@ -514,7 +516,12 @@ function authorName() {
 }
 
 function renderStrings() {
-  $$('[data-t]').forEach(n => { n.textContent = (t()[n.dataset.t] || '').replace('{name}', authorName()); });
+  // Berøringsskjerm uten mus (mobil, nettbrett, utbrettet iPhone Duo): «trykk» i stedet for «hold musepekeren»
+  const touch = matchMedia('(hover: none)').matches;
+  $$('[data-t]').forEach(n => {
+    const key = touch && t()[n.dataset.t + 'Touch'] ? n.dataset.t + 'Touch' : n.dataset.t;
+    n.textContent = (t()[key] || '').replace('{name}', authorName());
+  });
   $('#copyBtn').title = t().copyMenu;
   $('#copyBtn').setAttribute('aria-label', t().copyMenu);
   const inst = $('#installBtn');
