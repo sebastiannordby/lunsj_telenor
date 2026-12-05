@@ -839,7 +839,7 @@ const STAT_LABELS = {
   dag: 'Bytter ukedag', sprak: 'Bytter språk', allergener: 'Viser allergener',
   se_menyen: '«Se menyen» (øyet)', middagsfane: 'Middagsfanen', kart: 'Trykk på kartet',
   hjul: 'Snurr (lykkehjulet)', flere_valg: 'Åpner «⋯»-menyen', innspill_apne: 'Åpner «Innspill»', om_siden: 'Åpner «Om siden»',
-  banner_lukk: 'Lukker banneret', pynt_meny: 'Åpner pynt-menyen', kantinekort: 'Fyll på kantinekort', iss_meny: 'Original ISS-meny', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
+  banner_lukk: 'Lukker banneret', pynt_meny: 'Åpner pynt-menyen', kantinekort: 'Fyll på kantinekort', webex_gruppe: 'Bli med i Webex-gruppen', iss_meny: 'Original ISS-meny', kopier: 'Kopierer menyen', push_pa: 'Slår på/lagrer push',
   push_av: 'Slår av push', tilbakemelding: 'Tilbakemelding', installer: 'Installer-knappen',
   sesong_av: 'Skrur av sesongpynt', spis_sammen: 'Åpner «Grupper»', teams_chat: 'Åpner Teams-chat for gruppe', gruppe_ny: 'Lager lunsjgruppe', gruppe_med: 'Blir med i lunsjgruppe', tilfeldig_lunsj: 'Melder seg på tilfeldig lunsj', hendelse: 'Åpner en hendelse', vaer_av: 'Skrur av værpynt', vaer_pa: 'Skrur på værpynt', sesong_pa: 'Skrur på sesongpynt', mork_modus: 'Mørk modus',
   stem: 'Stemmer', kafeer: 'Åpner «Kafeer og bakeri»', allergifilter: 'Velger allergen å unngå', sok: 'Åpner menysøket', favoritt: 'Lagrer favoritter'
@@ -853,7 +853,8 @@ const BOT_LABELS = {
   gjovik: 'gjøvik', kaffe: 'kaffe', hjelp: 'hjelp', paaminnelse: 'påminnelse-kommandoer',
   knapp: 'knappetrykk', paaminnelse_sendt: 'påminnelser sendt', morgenpost: 'morgenposter',
   annet: 'annet', knapp_i_morgen: 'knapp: I morgen', streetfood: 'eat the street', ukesrapport: 'ukesrapport',
-  easteregg: 'eastereggs (!roll, /tnt …)', lunch: 'lunch'
+  easteregg: 'eastereggs (!roll, /tnt …)', lunch: 'lunch',
+  bli_med: '«bli med»', lagt_til_space: 'Lagt til i lunsj-spacet'
 };
 const PLACE_LABELS = { m: 'Kantine M', fresh4you: 'Fresh 4 You', bakern: 'Bakern', cafem: 'Cafe M', dinner: 'Middag' };
 const DAY_LABELS = { mon: 'man', tue: 'tir', wed: 'ons', thu: 'tor', fri: 'fre' };

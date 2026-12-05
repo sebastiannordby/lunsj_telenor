@@ -70,6 +70,8 @@ const UI = {
     aboutHostH: 'Drift og hosting', aboutHostP: 'Løsningen kjører på en egen liten server utenfor bedriftens nettverk. Menyene hentes automatisk fra kjøkkenets egne filer flere ganger hver morgen - ingen personopplysninger lagres. Siden teller anonymt hvor mange som er innom og hvilke funksjoner som brukes, uten cookies, sporing eller lagring av IP-adresser.',
     aboutWebexH: 'Bli med i Webex-gruppen', aboutWebexP: 'Det finnes en åpen Webex-gruppe som varsler dagens meny automatisk. Ta kontakt, så legges du til.',
     aboutWebexCta: 'Send melding på Webex',
+    aboutWebexPBot: 'Det finnes en åpen Webex-gruppe som poster dagens meny hver morgen. Send «bli med» til Lunchbot, så legges du til automatisk.',
+    aboutWebexCtaBot: 'Åpne Lunchbot i Webex',
     aboutWebexAlt: 'Eller send e-post i stedet',
     aboutNote: 'Forslag og feil? Bruk «Gi tilbakemelding» nede til høyre.',
     opensIn: 'Åpner om {n} min', opensAt: 'Åpner kl. {t}', openNow: 'Åpent nå',
@@ -165,6 +167,8 @@ const UI = {
     aboutHostH: 'Hosting and operations', aboutHostP: 'The site runs on a small private server outside the company network. Menus are pulled automatically from the kitchen\u2019s own files several times each morning - no personal data is stored. The site keeps anonymous counts of visits and which features are used, with no cookies, tracking or stored IP addresses.',
     aboutWebexH: 'Join the Webex group', aboutWebexP: 'There is an open Webex space that posts today\u2019s menu automatically. Get in touch and you will be added.',
     aboutWebexCta: 'Message on Webex',
+    aboutWebexPBot: 'There is an open Webex space that posts today\u2019s menu every morning. Send “join” to Lunchbot and you are added automatically.',
+    aboutWebexCtaBot: 'Open Lunchbot in Webex',
     aboutWebexAlt: 'Or send an email instead',
     aboutNote: 'Suggestions or bugs? Use “Give feedback” in the bottom right.',
     opensIn: 'Opens in {n} min', opensAt: 'Opens at {t}', openNow: 'Open now',
@@ -518,8 +522,11 @@ function authorName() {
 function renderStrings() {
   // Berøringsskjerm uten mus (mobil, nettbrett, utbrettet iPhone Duo): «trykk» i stedet for «hold musepekeren»
   const touch = matchMedia('(hover: none)').matches;
+  // «Bli med i Webex-gruppen»: egen tekst når knappen går til Lunchbot (BOT_EMAIL satt)
+  const viaBot = document.getElementById('aboutWebexLink')?.dataset.mode === 'bot';
   $$('[data-t]').forEach(n => {
-    const key = touch && t()[n.dataset.t + 'Touch'] ? n.dataset.t + 'Touch' : n.dataset.t;
+    let key = touch && t()[n.dataset.t + 'Touch'] ? n.dataset.t + 'Touch' : n.dataset.t;
+    if (viaBot && t()[key + 'Bot']) key += 'Bot';
     n.textContent = (t()[key] || '').replace('{name}', authorName());
   });
   $('#copyBtn').title = t().copyMenu;
@@ -657,15 +664,35 @@ function dishList(info) {
   return box;
 }
 
+// Kompakt toppline i kortene: «BYGG C/D · 🕒 10:30 – 14:00 · Åpent nå», med
+// øyet (og evt. «Lunsjtilbud») helt til høyre. Erstatter den egne timer-linjen.
+function cardMeta(info, hours, right = []) {
+  const meta = el('div', 'card-meta');
+  // Venstre del brytes ved behov; øyet står alltid til høyre på første linje
+  const left = el('div', 'meta-left');
+  const kicker = el('span', 'card-kicker', t().buildingLabel + ' ' + info.building);
+  if (info.manual) kicker.appendChild(el('span', 'manual-flag', t().manualFlag));
+  left.appendChild(kicker);
+  const h = el('span', 'meta-hours');
+  h.innerHTML = CLOCK;
+  h.appendChild(el('span', null, hours));
+  left.appendChild(h);
+  left.appendChild(openBadge(hours));
+  meta.appendChild(left);
+  const r = el('span', 'meta-right');
+  right.filter(Boolean).forEach(x => r.appendChild(x));
+  if (r.childNodes.length) meta.appendChild(r);
+  return meta;
+}
+
 function canteenCard(info, withVote) {
   const card = el('div', 'card elev-sm canteen');
   card.style.borderTopColor = info.color;
-  const head = el('div', 'card-head');
-  const kicker = el('div', 'card-kicker', t().buildingLabel + ' ' + info.building);
-  if (info.manual) kicker.appendChild(el('span', 'manual-flag', t().manualFlag));
-  head.appendChild(kicker);
+  const head = el('div', 'card-head');   // fylles under, når vi vet om middag vises
   card.appendChild(head);
-  card.appendChild(el('div', 'card-title', info.name));
+  const titleRow = el('div', 'card-title-row');
+  titleRow.appendChild(el('div', 'card-title', info.name));
+  card.appendChild(titleRow);
 
   let shown = info;
   if (info.id === DINNER_HOST) {
@@ -680,18 +707,13 @@ function canteenCard(info, withVote) {
       b.onclick = () => { if (k === 'dinner' && state.f4yTab !== 'dinner') track('middagsfane'); state.f4yTab = k; renderCanteens(); renderMap(); };
       seg.appendChild(b);
     });
-    head.appendChild(seg);
+    titleRow.appendChild(seg);   // Lunsj | Middag står ved navnet
     if (tab === 'dinner') shown = { ...placeInfo('dinner'), color: info.color };
   }
 
-  const hours = el('div', 'hours');
-  hours.innerHTML = CLOCK;
-  hours.appendChild(el('span', 'nowrap', shown.hours));
-  hours.appendChild(openBadge(shown.hours));
-  card.appendChild(hours);
   const showingDinner = info.id === DINNER_HOST && f4yTab() === 'dinner';
   const link = menuLink(shown.isDinner || showingDinner ? 'dinner' : info.id, info.name);
-  if (link) hours.appendChild(link);   // øyet står til høyre på åpningstidslinjen
+  head.replaceWith(cardMeta(info, shown.hours, [link]));
   const chip = shown.isDinner ? null : groupChip(info.id);
   if (chip) card.appendChild(chip);
 
@@ -800,20 +822,12 @@ function renderSideCard({ id, el: sel }) {
   card.textContent = '';
   card.style.setProperty('--place', info.color);
 
-  const top = el('div', 'bakery-top');
-  top.appendChild(el('div', 'card-kicker', t().buildingLabel + ' ' + info.building));
-  top.appendChild(el('span', 'lunch-tag', t().lunchTag));
-  card.appendChild(top);
-  card.appendChild(el('div', 'card-title', info.name));
-
   const lunch = info.lunchHours || info.hours;
-  const hours = el('div', 'hours');
-  hours.innerHTML = CLOCK;
-  hours.appendChild(el('span', 'nowrap', lunch));
-  hours.appendChild(openBadge(lunch));
-  const eye = menuLink(id, info.name);
-  if (eye) hours.appendChild(eye);
-  card.appendChild(hours);
+  card.appendChild(cardMeta(info, lunch, [menuLink(id, info.name)]));
+  const titleRow = el('div', 'card-title-row');
+  titleRow.appendChild(el('div', 'card-title', info.name));
+  titleRow.appendChild(el('span', 'lunch-tag', t().lunchTag));
+  card.appendChild(titleRow);
   const chip = groupChip(id);
   if (chip) card.appendChild(chip);
 
@@ -2630,11 +2644,13 @@ function toggleAbout(open) {
   const link = $('#aboutWebexLink');
   if (!link) return;
   const email = (link.getAttribute('href') || '').split('email=')[1] || '';
-  if (!email || email.includes('__CONTACT_EMAIL__')) {
+  if (!email || email.includes('__')) {
     link.hidden = true;
     const alt = document.querySelector('.about-alt');
     if (alt) alt.hidden = true;
   }
+  const alt = document.querySelector('.about-alt');
+  if (alt && /mailto:(\?|$)/.test(alt.getAttribute('href') || '')) alt.hidden = true;
 })();
 
 if (aboutModal) {

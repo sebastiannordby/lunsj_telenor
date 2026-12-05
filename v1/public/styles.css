@@ -2109,3 +2109,29 @@ body:has(#togetherSection:not([hidden])) .fb-launch { display: none; }
     .wrap { padding-right: calc(84px + env(safe-area-inset-right)); }
   }
 }
+
+/* Kortenes toppline: bygg · tid · status, øyet til høyre. Mindre og mer
+   kompakt enn den gamle egne timer-linjen (tidene er like for de fleste). */
+.card-meta {
+  display: flex; align-items: flex-start; gap: 8px; min-height: 20px;
+  font-size: 12px; color: var(--muted);
+}
+.meta-left { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; flex: 1; line-height: 18px; }
+.card-meta .card-kicker { white-space: nowrap; }
+.meta-hours { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text); opacity: .8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meta-hours svg { width: 12px; height: 12px; }
+.card-meta .open-state { margin-left: 0; font-size: 12px; }
+.card-meta .open-state { display: inline-flex; align-items: center; gap: 5px; }
+/* Liten farget prikk i stedet for «·», så det ser riktig ut også når statusen brytes ned på ny linje */
+.card-meta .open-state::before { content: ''; width: 6px; height: 6px; margin: 0; border-radius: 50%; background: currentColor; opacity: .8; }
+.meta-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.meta-right .menu-eye { width: 28px; height: 28px; margin: -5px -6px -5px 0; }
+.card-title-row { display: flex; align-items: center; gap: var(--s2); }
+.card-title-row .card-title { min-width: 0; }
+.card-title-row .card-seg, .card-title-row .lunch-tag { margin: 0 0 0 auto; flex: none; }
+
+/* I kortene står tiden rett ved siden av, så «Åpner kl. 10:30» og «Åpent nå» er
+   overflødig. Bare «Stenger om …» og «Stengt for i dag» vises. */
+.card-meta .open-state.is-open,
+.card-meta .open-state.is-soon,
+.card-meta .open-state.is-later { display: none; }

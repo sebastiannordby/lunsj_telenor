@@ -45,6 +45,9 @@ const port = process.env.PORT || 3000;
 // Kontaktadresse i «Om siden» (Webex og e-post) og for pushvarsler.
 // Sett CONTACT_EMAIL i .env. Uten den skjules kontaktknappene.
 const CONTACT_EMAIL = (process.env.CONTACT_EMAIL || '').trim();
+// Lunchbot sin adresse (f.eks. lunchbot@webex.bot). Når den er satt, går knappen
+// «Bli med i Webex-gruppen» til boten, som legger folk inn selv når de skriver «bli med».
+const BOT_EMAIL = (process.env.BOT_EMAIL || '').trim();
 // Navnet i «Laget av» under «Om siden». Uten det står det «en kollega på Fornebu».
 const AUTHOR_NAME = (process.env.AUTHOR_NAME || '').trim();
 const escAttr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -237,6 +240,8 @@ async function sendPage(res, file, script) {
     html
       // Kontaktadresse fra .env (CONTACT_EMAIL) - se «Om siden»
       .replaceAll('__CONTACT_EMAIL__', encodeURIComponent(CONTACT_EMAIL).replace(/%40/g, '@'))
+      .replace('__JOIN_EMAIL__', encodeURIComponent(BOT_EMAIL || CONTACT_EMAIL).replace(/%40/g, '@'))
+      .replace('__JOIN_MODE__', BOT_EMAIL ? 'bot' : 'contact')
       .replace('__AUTHOR_NAME__', escAttr(AUTHOR_NAME))
       // Sesongtema på forsiden - satt før første opptegning, ingen blink
       .replace('<html lang="no">', `<html lang="no"${htmlAttrs}>`)
@@ -1554,7 +1559,7 @@ const STATS_LIMIT_PER_CLIENT = 300; // hendelser per klient per dag
 const STAT_EVENTS = new Set([
   'dag', 'sprak', 'allergener', 'se_menyen', 'middagsfane', 'kart', 'hjul',
   'kopier', 'push_pa', 'push_av', 'tilbakemelding', 'installer',
-  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'teams_chat', 'flere_valg', 'innspill_apne', 'om_siden', 'banner_lukk', 'pynt_meny', 'kantinekort', 'iss_meny', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
+  'sesong_av', 'sesong_pa', 'vaer_av', 'vaer_pa', 'gruppe_ny', 'gruppe_med', 'tilfeldig_lunsj', 'hendelse', 'gruppe_dialog', 'tilfeldig_dialog', 'spis_sammen', 'teams_chat', 'flere_valg', 'innspill_apne', 'om_siden', 'banner_lukk', 'pynt_meny', 'kantinekort', 'iss_meny', 'webex_gruppe', 'mork_modus', 'stem', 'kafeer', 'allergifilter', 'sok', 'favoritt'
 ]);
 const STAT_PLACES = new Set(['m', 'fresh4you', 'bakern', 'cafem', 'dinner', '']);
 const STAT_DAYS = new Set(['mon', 'tue', 'wed', 'thu', 'fri']);
@@ -1562,7 +1567,7 @@ const BOT_EVENTS = new Set([
   'lunsj', 'middag', 'bakern', 'meny', 'allergi', 'imorgen', 'ukedag',
   'kantine', 'cafem', 'gjovik', 'kaffe', 'hjelp', 'favoritt', 'sok', 'favoritt_sendt',
   'knapp_middag', 'knapp_allergi', 'knapp_oppdater', 'knapp_bakern', 'knapp_cafem', 'knapp_annet', 'paaminnelse', 'knapp',
-  'paaminnelse_sendt', 'morgenpost', 'annet', 'knapp_i_morgen', 'streetfood', 'ukesrapport', 'easteregg', 'lunch'
+  'paaminnelse_sendt', 'morgenpost', 'annet', 'knapp_i_morgen', 'streetfood', 'ukesrapport', 'easteregg', 'lunch', 'bli_med', 'lagt_til_space'
 ]);
 
 let stats = null;
