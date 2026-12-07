@@ -381,25 +381,60 @@ async function writeBanners(list) {
 
 // ---------------------------------------------------------------- admin auth
 //
-// Bevisst enkelt: ett delt passord byttes mot en session-token i minnet.
-// Tokens forsvinner ved restart - da må man logge inn på nytt.
+// Bevisst enkelt: ett delt passord byttes mot en session-token.
+// Vanlig innlogging varer 12 timer. «Husk meg på denne enheten» (f.eks. admin
+// som app på telefonen) varer 30 dager og overlever omstart: tokenene lagres
+// som sha256-hash i admin-sessions.json, aldri i klartekst.
 
-const SESSIONS = new Map();          // token -> utløpstidspunkt (ms)
+const SESSIONS = new Map();          // sha256(token) -> utløpstidspunkt (ms)
 const SESSION_MS = 12 * 60 * 60 * 1000;
+const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSIONS_FILE = path.join(__dirname, 'admin-sessions.json');
+const hashToken = t => createHash('sha256').update(t).digest('hex');
 
-function newSession() {
-  const token = randomUUID().replace(/-/g, '');
-  SESSIONS.set(token, Date.now() + SESSION_MS);
+try {
+  const saved = JSON.parse(readFileSync(SESSIONS_FILE, 'utf-8'));
+  for (const [h, exp] of Object.entries(saved)) if (exp > Date.now()) SESSIONS.set(h, exp);
+} catch {}
+
+function saveSessions() {
+  const now = Date.now();
+  const keep = Object.fromEntries([...SESSIONS].filter(([, exp]) => exp > now));
+  fs.writeFile(SESSIONS_FILE, JSON.stringify(keep), { mode: 0o600 }).catch(() => {});
+}
+
+function newSession(ms = SESSION_MS) {
+  const token = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
+  SESSIONS.set(hashToken(token), Date.now() + ms);
+  saveSessions();
   return token;
 }
 
+function adminToken(req) {
+  return req.headers.cookie?.match(/lunsjadmin=([a-f0-9]+)/)?.[1] || null;
+}
+
 function isAdmin(req) {
-  const token = req.headers.cookie?.match(/lunsjadmin=([a-f0-9]+)/)?.[1];
+  const token = adminToken(req);
   if (!token) return false;
-  const exp = SESSIONS.get(token);
+  const h = hashToken(token);
+  const exp = SESSIONS.get(h);
   if (!exp) return false;
-  if (exp < Date.now()) { SESSIONS.delete(token); return false; }
+  if (exp < Date.now()) { SESSIONS.delete(h); saveSessions(); return false; }
   return true;
+}
+
+// Bremse mot gjetting av passordet: maks 8 feil per 15 min per klient
+const LOGIN_FAILS = new Map();
+function loginBlocked(req) {
+  const f = LOGIN_FAILS.get(clientIp(req));
+  return !!f && f.until > Date.now() && f.count >= 8;
+}
+function loginFailed(req) {
+  const ip = clientIp(req);
+  const f = LOGIN_FAILS.get(ip);
+  if (!f || f.until < Date.now()) LOGIN_FAILS.set(ip, { count: 1, until: Date.now() + 15 * 60 * 1000 });
+  else f.count++;
 }
 
 function requireAdmin(req, res, next) {
@@ -577,18 +612,24 @@ app.get('/api/admin/session', (req, res) => {
 });
 
 app.post('/api/admin/login', (req, res) => {
+  if (loginBlocked(req)) {
+    return res.status(429).json({ error: 'For mange forsøk. Prøv igjen om et kvarter.' });
+  }
   const pw = String(req.body?.password || '');
-  if (pw !== ADMIN_PASSWORD) {
+  if (!ADMIN_PASSWORD || pw !== ADMIN_PASSWORD) {
+    loginFailed(req);
     return res.status(401).json({ error: 'Feil passord' });
   }
+  const ms = req.body?.remember ? REMEMBER_MS : SESSION_MS;
+  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie',
-    `lunsjadmin=${newSession()}; Path=/; Max-Age=${SESSION_MS / 1000}; HttpOnly; SameSite=Lax`);
+    `lunsjadmin=${newSession(ms)}; Path=/; Max-Age=${ms / 1000}; HttpOnly; SameSite=Lax${secure}`);
   res.json({ ok: true });
 });
 
 app.post('/api/admin/logout', (req, res) => {
-  const token = req.headers.cookie?.match(/lunsjadmin=([a-f0-9]+)/)?.[1];
-  if (token) SESSIONS.delete(token);
+  const token = adminToken(req);
+  if (token) { SESSIONS.delete(hashToken(token)); saveSessions(); }
   res.setHeader('Set-Cookie', 'lunsjadmin=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
   res.json({ ok: true });
 });
@@ -2782,7 +2823,7 @@ const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, 'backups');
 const BACKUP_KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_FILES = [
   'vapid.json', 'push-subs.json', 'stats.json', 'feedback.json', 'state.json', 'banner.json',
-  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', 'community.json', '.env'
+  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', 'community.json', 'admin-sessions.json', '.env'
 ];
 
 async function newestBackup() {

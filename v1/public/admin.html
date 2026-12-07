@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin – Lunsjmeny Fornebu</title>
 <meta name="robots" content="noindex">
+<!-- Egen app på hjemskjermen: «Lunsj admin» åpner rett i /admin -->
+<link rel="manifest" href="/admin.webmanifest">
+<link rel="apple-touch-icon" href="/admin-touch-icon.png" sizes="180x180">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lunsj admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14161c">
 <script>
   (function () {
     var saved = null;
@@ -38,6 +46,10 @@
         <label for="pw">Passord</label>
         <input class="input" type="password" id="pw" autocomplete="current-password" required>
       </div>
+      <label class="push-only">
+        <input type="checkbox" id="remember">
+        <span>Husk meg på denne enheten i 30 dager</span>
+      </label>
       <button type="submit" class="btn btn-primary">Logg inn</button>
     </form>
     <p class="admin-error" id="loginError" hidden></p>

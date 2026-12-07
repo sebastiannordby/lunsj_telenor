@@ -54,7 +54,7 @@ $('#loginForm').onsubmit = async e => {
   try {
     await api('api/admin/login', {
       method: 'POST',
-      body: JSON.stringify({ password: $('#pw').value })
+      body: JSON.stringify({ password: $('#pw').value, remember: $('#remember').checked })
     });
     $('#pw').value = '';
     showLoggedIn(true);
