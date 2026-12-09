@@ -1,0 +1,68 @@
+{
+  "periods": [
+    {
+      "id": "jul-2026-a", "label": "Jul", "from": "2026-12-21", "to": "2026-12-23",
+      "places": {
+        "m":         { "hours": "10:30 – 14:00" },
+        "fresh4you": { "hours": "10:30 – 14:00" },
+        "dinner":    { "hours": "15:00 – 17:00" },
+        "bakern":    { "hours": "closed" },
+        "cafem":     { "hours": "closed" },
+        "hotspot":   { "hours": "07:30 – 14:30" },
+        "expo":      { "hours": "08:00 – 16:00" }
+      }
+    },
+    {
+      "id": "jul-2026-b", "label": "Julaften", "from": "2026-12-24", "to": "2026-12-24",
+      "places": {
+        "m":         { "hours": "10:30 – 12:00" },
+        "fresh4you": { "hours": "closed" },
+        "dinner":    { "hours": "closed" },
+        "bakern":    { "hours": "closed" },
+        "cafem":     { "hours": "closed" },
+        "hotspot":   { "hours": "closed" },
+        "expo":      { "hours": "closed" }
+      }
+    },
+    {
+      "id": "jul-2026-c", "label": "Jul", "from": "2026-12-25", "to": "2026-12-27",
+      "places": {
+        "m": { "hours": "closed" }, "fresh4you": { "hours": "closed" }, "dinner": { "hours": "closed" },
+        "bakern": { "hours": "closed" }, "cafem": { "hours": "closed" },
+        "hotspot": { "hours": "closed" }, "expo": { "hours": "closed" }
+      }
+    },
+    {
+      "id": "jul-2026-d", "label": "Romjul", "from": "2026-12-28", "to": "2026-12-30",
+      "places": {
+        "m":         { "hours": "10:30 – 14:00", "note": "Middag 15:00 – 16:00" },
+        "fresh4you": { "hours": "closed" },
+        "dinner":    { "hours": "closed" },
+        "bakern":    { "hours": "closed" },
+        "cafem":     { "hours": "closed" },
+        "hotspot":   { "hours": "07:30 – 14:30" },
+        "expo":      { "hours": "closed" }
+      }
+    },
+    {
+      "id": "jul-2026-e", "label": "Nyttårsaften", "from": "2026-12-31", "to": "2026-12-31",
+      "places": {
+        "m":         { "hours": "10:30 – 13:00" },
+        "fresh4you": { "hours": "closed" },
+        "dinner":    { "hours": "closed" },
+        "bakern":    { "hours": "closed" },
+        "cafem":     { "hours": "closed" },
+        "hotspot":   { "hours": "closed" },
+        "expo":      { "hours": "closed" }
+      }
+    },
+    {
+      "id": "jul-2026-f", "label": "Nyttår", "from": "2027-01-01", "to": "2027-01-03",
+      "places": {
+        "m": { "hours": "closed" }, "fresh4you": { "hours": "closed" }, "dinner": { "hours": "closed" },
+        "bakern": { "hours": "closed" }, "cafem": { "hours": "closed" },
+        "hotspot": { "hours": "closed" }, "expo": { "hours": "closed" }
+      }
+    }
+  ]
+}

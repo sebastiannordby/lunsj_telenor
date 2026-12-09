@@ -248,6 +248,21 @@
       </div>
     </section>
 
+    <section class="card admin-card" data-tab="menyer">
+      <span class="card-kicker">Jul, påske og ferier</span>
+      <h2 class="card-title">Avvikende åpningstider</h2>
+      <p class="card-body">
+        Gjelder både nettsiden og Webex-boten. Skriv tid som <b>10:30 – 14:00</b>, eller <b>stengt</b>.
+        Tomt felt = vanlig tid. Er alle kantinene stengt en dag, poster ikke boten den dagen.
+      </p>
+      <div id="spList"></div>
+      <div class="admin-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="spAdd">+ Ny periode</button>
+        <button type="button" class="btn btn-primary btn-sm" id="spSave">Lagre</button>
+      </div>
+      <p class="admin-status" id="spStatus" hidden></p>
+    </section>
+
     <section class="card admin-card" data-tab="forside">
       <span class="card-kicker">Banner</span>
       <h2 class="card-title">Midlertidig melding øverst</h2>

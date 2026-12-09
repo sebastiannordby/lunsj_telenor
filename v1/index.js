@@ -1467,12 +1467,39 @@ function osloClock() {
   return { weekday: (d.getDay() + 6) % 7, minutes: d.getHours() * 60 + d.getMinutes() };
 }
 
+// ---------------------------------------------------------------- avvikende åpningstider
+//
+// Jul, påske osv. Lagres i public/special-hours.json, så nettsiden og
+// Webex-boten (Python-leserne) leser samme fil. Settes i admin → Menyer.
+//   { periods: [ { id, label, from, to, places: { m: { hours, note } } } ] }
+// hours: «10:30 – 14:00», «closed», eller tom = vanlig tid.
+const SPECIAL_FILE = path.join(PUBLIC_DIR, 'special-hours.json');
+const SPECIAL_PLACES = ['fresh4you', 'm', 'dinner', 'bakern', 'cafem', 'hotspot', 'expo'];
+const MENU_PLACES = ['fresh4you', 'm', 'bakern', 'cafem', 'dinner'];
+
+async function readSpecial() {
+  try { return { periods: [], ...JSON.parse(await fs.readFile(SPECIAL_FILE, 'utf-8')) }; }
+  catch { return { periods: [] }; }
+}
+
+/** Perioden som gjelder en dato (YYYY-MM-DD), eller null. */
+function specialPeriod(special, date) {
+  return (special.periods || []).find(p => p.from <= date && date <= (p.to || p.from)) || null;
+}
+
+function specialClosed(special, date, id) {
+  return specialPeriod(special, date)?.places?.[id]?.hours === 'closed';
+}
+
 /** Problemer akkurat nå. Tomt i helgen og utenfor tidsvinduene. */
 const OPTIONAL_PLACES = new Set(['cafem']);
 
 async function healthProblems() {
   const { weekday, minutes } = osloClock();
   if (weekday > 4) return [];
+  // Helt stengt (f.eks. 1. juledag): ingenting å varsle om
+  const special = await readSpecial();
+  if (MENU_PLACES.every(id => specialClosed(special, todayKey(), id))) return [];
 
   let menu;
   try {
@@ -1512,7 +1539,8 @@ async function healthProblems() {
 
   if (minutes >= 10 * 60) {
     // Cafe M legger ikke ut meny hver dag - det skal ikke gi varsel
-    const empty = places.filter(p => p.source === 'none' && !OPTIONAL_PLACES.has(p.id)).map(p => p.name);
+    const empty = places.filter(p => p.source === 'none' && !OPTIONAL_PLACES.has(p.id)
+      && !specialClosed(special, todayKey(), p.id)).map(p => p.name);
     if (empty.length) {
       problems.push({ key: 'empty:' + empty.join(','), text: `Ingen meny for: ${empty.join(', ')}. Skriv den inn under Nødmodus i /admin.` });
     }
@@ -2470,6 +2498,35 @@ app.get('/api/admin/groups', requireAdmin, async (req, res) => {
   });
 });
 
+app.get('/api/admin/special-hours', requireAdmin, async (req, res) => res.json(await readSpecial()));
+
+app.post('/api/admin/special-hours', requireAdmin, async (req, res) => {
+  const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T12:00:00'));
+  const isHours = v => v === '' || v === 'closed' || /^\d{1,2}[:.]\d{2}\s*[–-]\s*\d{1,2}[:.]\d{2}$/.test(v);
+  const periods = [];
+  for (const raw of Array.isArray(req.body?.periods) ? req.body.periods.slice(0, 60) : []) {
+    const label = String(raw.label || '').trim().slice(0, 40);
+    const from = String(raw.from || '').trim();
+    const to = String(raw.to || '').trim() || from;
+    if (!isDate(from) || !isDate(to) || to < from) {
+      return res.status(400).json({ error: `Ugyldige datoer for «${label || 'uten navn'}»` });
+    }
+    const places = {};
+    for (const id of SPECIAL_PLACES) {
+      const v = raw.places?.[id] || {};
+      let hours = String(v.hours || '').trim().toLowerCase() === 'stengt' ? 'closed' : String(v.hours || '').trim();
+      hours = hours.replace(/\s*[–-]\s*/, ' – ').replace(/(\d)\.(\d)/g, '$1:$2');
+      if (!isHours(hours)) return res.status(400).json({ error: `Ugyldig tid «${v.hours}» (${label}). Skriv f.eks. 10:30 – 14:00 eller stengt` });
+      const note = String(v.note || '').trim().slice(0, 80);
+      if (hours || note) places[id] = { hours, ...(note ? { note } : {}) };
+    }
+    periods.push({ id: String(raw.id || randomUUID().slice(0, 8)).slice(0, 40), label, from, to, places });
+  }
+  periods.sort((a, b) => a.from.localeCompare(b.from));
+  await fs.writeFile(SPECIAL_FILE, JSON.stringify({ periods }, null, 2), 'utf-8');
+  res.json({ periods });
+});
+
 app.get('/api/admin/community', requireAdmin, async (req, res) => res.json(await readCommunity()));
 
 app.post('/api/admin/community', requireAdmin, async (req, res) => {
@@ -2823,7 +2880,7 @@ const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, 'backups');
 const BACKUP_KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_FILES = [
   'vapid.json', 'push-subs.json', 'stats.json', 'feedback.json', 'state.json', 'banner.json',
-  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', 'community.json', 'admin-sessions.json', '.env'
+  'overrides.json', 'tip.json', 'theme.json', 'favorites.json', 'events.json', 'events-ignore.json', 'community.json', 'admin-sessions.json', 'public/special-hours.json', '.env'
 ];
 
 async function newestBackup() {
@@ -2843,6 +2900,7 @@ async function runBackup() {
   const copied = [];
   for (const f of BACKUP_FILES) {
     try {
+      await fs.mkdir(path.dirname(path.join(dest, f)), { recursive: true });
       await fs.copyFile(path.join(__dirname, f), path.join(dest, f));
       copied.push(f);
     } catch (e) {

@@ -55,6 +55,8 @@ const UI = {
     installed: 'Snarveien er lagt til',
     copyManual: 'Marker teksten og kopier (Ctrl/Cmd + C):', close: 'Lukk',
     noMenu: 'Ingen meny publisert.',
+    spClosed: 'Stengt ({l})', spClosedMenu: 'Stengt denne dagen ({l}).', spNotice: '📅 {l}: avvikende åpningstider.',
+    spAllClosed: '📅 {l}: alle kantinene er stengt i dag.',
     noMenuYet: 'Ikke lagt ut ennå.', noMenuChecked: 'Sist sjekket {t}.', noMenuToday: 'Ingen meny lagt ut i dag.',
     noMenuPast: 'Ingen meny for denne dagen.', noMenuSameDay: 'Legges ut samme morgen.',
     fbButton: 'Innspill', fbTitle: 'Hva synes du om siden?',
@@ -152,6 +154,8 @@ const UI = {
     installed: 'Shortcut added',
     copyManual: 'Select the text and copy (Ctrl/Cmd + C):', close: 'Close',
     noMenu: 'No menu published.',
+    spClosed: 'Closed ({l})', spClosedMenu: 'Closed this day ({l}).', spNotice: '📅 {l}: special opening hours.',
+    spAllClosed: '📅 {l}: all canteens are closed today.',
     noMenuYet: 'Not published yet.', noMenuChecked: 'Last checked {t}.', noMenuToday: 'No menu published today.',
     noMenuPast: 'No menu for this day.', noMenuSameDay: 'Published the same morning.',
     fbButton: 'Feedback', fbTitle: 'What do you think of the site?',
@@ -481,14 +485,45 @@ function dishesFor(id) {
   });
 }
 
+// ------------------------------------------------------------------ avvikende åpningstider
+// Jul, påske osv. fra /special-hours.json (settes i admin → Menyer).
+
+/** Datoen (YYYY-MM-DD) for dagen som vises. I helgen: kommende uke. */
+function activeDate() {
+  const now = new Date();
+  const wd = now.getDay();                       // 0 = søndag
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + (wd === 0 ? 1 : wd === 6 ? 2 : 1 - wd));
+  const d = new Date(monday);
+  d.setDate(monday.getDate() + Math.max(0, DAY_KEYS.indexOf(activeDay())));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function specialPeriod(date = activeDate()) {
+  return (state.special?.periods || []).find(p => p.from <= date && date <= (p.to || p.from)) || null;
+}
+
+/** { label, hours, note } for et sted på dagen som vises, eller null. hours: '' = vanlig tid. */
+function specialFor(id, date) {
+  const p = specialPeriod(date);
+  if (!p) return null;
+  const v = p.places?.[id] || {};
+  return { label: p.label || '', hours: v.hours || '', note: v.note || '' };
+}
+
 function placeInfo(id) {
   const p = state.data?.places[id];
   const geo = GEO[id] || {};
+  const sp = specialFor(id);
+  const spHours = sp?.hours && sp.hours !== 'closed' ? sp.hours : '';
   return {
     id,
     name: p?.name || geo.name || id,
-    hours: p?.hours || geo.hours || '',
-    lunchHours: p?.lunchHours || '',
+    hours: spHours || p?.hours || geo.hours || '',
+    lunchHours: spHours || p?.lunchHours || '',
+    closedLabel: sp?.hours === 'closed' ? (sp.label || '–') : '',
+    specialLabel: spHours ? sp.label : '',
+    specialNote: sp?.note || '',
     building: p?.building || '',
     color: (isDark() ? geo.dark : geo.color) || '#1c16c5',
     left: geo.left,
@@ -605,6 +640,7 @@ function renderTabs() {
 
 /** Fanen i Fresh 4 You-kortet. Uten eget valg: middag etter kl. 14 i dag. */
 function f4yTab() {
+  if (placeInfo('dinner').closedLabel) return 'lunch';
   if (state.f4yTab) return state.f4yTab;
   return showingToday() && new Date().getHours() >= 14 ? 'dinner' : 'lunch';
 }
@@ -666,18 +702,25 @@ function dishList(info) {
 
 // Kompakt toppline i kortene: «BYGG C/D · 🕒 10:30 – 14:00 · Åpent nå», med
 // øyet (og evt. «Lunsjtilbud») helt til høyre. Erstatter den egne timer-linjen.
-function cardMeta(info, hours, right = []) {
+function cardMeta(info, hours, right = [], sp = info) {
   const meta = el('div', 'card-meta');
   // Venstre del brytes ved behov; øyet står alltid til høyre på første linje
   const left = el('div', 'meta-left');
   const kicker = el('span', 'card-kicker', t().buildingLabel + ' ' + info.building);
   if (info.manual) kicker.appendChild(el('span', 'manual-flag', t().manualFlag));
   left.appendChild(kicker);
-  const h = el('span', 'meta-hours');
-  h.innerHTML = CLOCK;
-  h.appendChild(el('span', null, hours));
-  left.appendChild(h);
-  left.appendChild(openBadge(hours));
+  if (sp.closedLabel) {
+    // Avvikende åpningstider: stengt hele dagen
+    left.appendChild(el('span', 'meta-closed', fill(t().spClosed, { l: sp.closedLabel })));
+  } else {
+    const h = el('span', 'meta-hours');
+    h.innerHTML = CLOCK;
+    h.appendChild(el('span', null, hours));
+    left.appendChild(h);
+    if (sp.specialLabel) left.appendChild(el('span', 'meta-special', sp.specialLabel));
+    left.appendChild(openBadge(hours));
+  }
+  if (sp.specialNote) left.appendChild(el('span', 'meta-note', sp.specialNote));
   meta.appendChild(left);
   const r = el('span', 'meta-right');
   right.filter(Boolean).forEach(x => r.appendChild(x));
@@ -695,7 +738,8 @@ function canteenCard(info, withVote) {
   card.appendChild(titleRow);
 
   let shown = info;
-  if (info.id === DINNER_HOST) {
+  // Middagsfanen vises ikke når middagen er stengt (f.eks. i romjula)
+  if (info.id === DINNER_HOST && !placeInfo('dinner').closedLabel) {
     const tab = f4yTab();
     const seg = el('div', 'card-seg');
     seg.setAttribute('role', 'tablist');
@@ -713,10 +757,17 @@ function canteenCard(info, withVote) {
 
   const showingDinner = info.id === DINNER_HOST && f4yTab() === 'dinner';
   const link = menuLink(shown.isDinner || showingDinner ? 'dinner' : info.id, info.name);
-  head.replaceWith(cardMeta(info, shown.hours, [link]));
+  head.replaceWith(cardMeta(info, shown.hours, [link], shown));
   const chip = shown.isDinner ? null : groupChip(info.id);
   if (chip) card.appendChild(chip);
 
+  if (shown.closedLabel) {
+    card.classList.add('is-closed');
+    const box = el('div', 'dishes');
+    box.appendChild(el('div', 'empty', fill(t().spClosedMenu, { l: shown.closedLabel })));
+    card.appendChild(box);
+    return card;
+  }
   card.appendChild(dishList(shown));
 
   card.style.setProperty('--place', info.color);   // hover-farge på «Se menyen»
@@ -754,7 +805,23 @@ function voteFoot(info, withVote = true) {
   }
 }
 
+// Linje under datoen når en avvikende periode gjelder dagen som vises
+function renderSpecialNotice() {
+  let n = $('#specialNotice');
+  if (!n) {
+    n = el('p', 'special-notice');
+    n.id = 'specialNotice';
+    $('#datestamp')?.after(n);
+  }
+  const p = specialPeriod();
+  n.hidden = !p;
+  if (!p) return;
+  const allClosed = ['fresh4you', 'm', 'bakern', 'cafem'].every(id => p.places?.[id]?.hours === 'closed');
+  n.textContent = fill(allClosed ? t().spAllClosed : t().spNotice, { l: p.label || '' });
+}
+
 function renderCanteens() {
+  renderSpecialNotice();
   const grid = $('#canteenCards');
   grid.textContent = '';
   LUNCH_IDS.forEach(id => grid.appendChild(canteenCard(placeInfo(id), showingToday())));
@@ -831,6 +898,13 @@ function renderSideCard({ id, el: sel }) {
   const chip = groupChip(id);
   if (chip) card.appendChild(chip);
 
+  card.classList.toggle('is-closed', !!info.closedLabel);
+  if (info.closedLabel) {
+    const box = el('div', 'dishes');
+    box.appendChild(el('div', 'empty', fill(t().spClosedMenu, { l: info.closedLabel })));
+    card.appendChild(box);
+    return;
+  }
   card.appendChild(dishList(info));
 
   // Forhåndsvisning i dialog; ny fane som reserve inne i dialogen
@@ -934,7 +1008,7 @@ function renderMap() {
     pin.style.background = info.color;
     // Markøren blir grå når stedet har stengt for i dag, som kortene
     pin.dataset.hours = info.hours || '';
-    pin.classList.toggle('is-closed', openState(info.hours)?.cls === 'closed');
+    pin.classList.toggle('is-closed', !!info.closedLabel || openState(info.hours)?.cls === 'closed');
     pin.appendChild(el('span', 'dot'));
     pin.appendChild(el('span', 'pin-label', info.name));
     if (state.myVote === id) pin.appendChild(el('span', 'pin-star', '★'));
@@ -973,8 +1047,10 @@ function renderMap() {
         (info.isDinner ? ' · ' + t().dinnerKicker : '')));
     }
     pop.appendChild(el('div', 'pin-pop-name', info.name));
-    if (!narrow || info.cafe) {
-      const ph = el('div', 'pin-pop-hours', info.hours);
+    if (info.closedLabel) {
+      pop.appendChild(el('div', 'pin-pop-hours', fill(t().spClosed, { l: info.closedLabel })));
+    } else if (!narrow || info.cafe) {
+      const ph = el('div', 'pin-pop-hours', info.hours + (info.specialNote ? ' · ' + info.specialNote : ''));
       ph.appendChild(openBadge(info.hours));
       pop.appendChild(ph);
     }
@@ -983,7 +1059,7 @@ function renderMap() {
       walk.title = t().walkTitle;
       pop.appendChild(walk);
     }
-    if (info.lunchHours && !narrow) {
+    if (info.lunchHours && info.lunchHours !== info.hours && !narrow && !info.closedLabel) {
       pop.appendChild(el('div', 'pin-pop-window',
         '(' + t().lunchWindow + ' ' + info.lunchHours + ')'));
     }
@@ -993,7 +1069,7 @@ function renderMap() {
         pop.appendChild(el('div', 'pin-pop-note' + (fri ? ' hot' : ''),
           fri ? t().expoFridayToday : info.note));
       }
-    } else {
+    } else if (!info.closedLabel) {
       const dishes = el('div', 'pin-pop-dishes');
       if (info.dishes.length) {
         info.dishes.forEach(d => dishes.appendChild(el('div', null, d)));
@@ -1115,7 +1191,9 @@ const CAFES = [
 
 // Hele åpningstiden, ikke lunsjvinduet som står på kortene øverst
 function cafeHours(id) {
-  return state.data?.places?.[id]?.hours || GEO[id]?.hours || '';
+  const sp = specialFor(id);
+  if (sp?.hours === 'closed') return '';
+  return sp?.hours || state.data?.places?.[id]?.hours || GEO[id]?.hours || '';
 }
 
 function renderCafes() {
@@ -1133,9 +1211,15 @@ function renderCafes() {
       (info.building ? t().buildingLabel + ' ' + info.building + ' · ' : '') + kind));
     tile.appendChild(el('span', 'cafe-name', info.name));
     const h = el('span', 'cafe-hours');
-    h.innerHTML = CLOCK;
-    h.appendChild(el('span', 'nowrap', hours));
-    h.appendChild(openBadge(hours));
+    if (info.closedLabel) {
+      tile.classList.add('is-closed');
+      h.appendChild(el('span', 'meta-closed', fill(t().spClosed, { l: info.closedLabel })));
+    } else {
+      h.innerHTML = CLOCK;
+      h.appendChild(el('span', 'nowrap', hours));
+      if (info.specialLabel) h.appendChild(el('span', 'meta-special', info.specialLabel));
+      h.appendChild(openBadge(hours));
+    }
     tile.appendChild(h);
     tile.appendChild(el('span', 'cafe-offer', t()[c.offer]));
     if (c.lunch && info.lunchHours) {
@@ -1914,7 +1998,11 @@ function menuAsText() {
   const lines = [t().heading + ' - ' + $('#datestamp').textContent, ''];
   [...LUNCH_IDS, 'cafem', 'bakern', 'dinner'].forEach(id => {
     const info = placeInfo(id);
-    lines.push(`${info.name} (${t().buildingLabel} ${info.building}, ${info.hours})`);
+    if (info.closedLabel) {
+      lines.push(`${info.name}: ${fill(t().spClosed, { l: info.closedLabel })}`, '');
+      return;
+    }
+    lines.push(`${info.name} (${t().buildingLabel} ${info.building}, ${info.hours})` + (info.specialNote ? ` · ${info.specialNote}` : ''));
     if (info.dishes.length) {
       info.dishes.forEach(d => lines.push('  • ' + d));
     } else {
@@ -2298,7 +2386,7 @@ function savePicks() {
 
 /** Stedene på hjulet, i fast rekkefølge, med navn og farge fra menydataene. */
 function wheelSlices() {
-  return WHEEL_IDS.filter(id => wheel.picks.includes(id)).map(id => {
+  return WHEEL_IDS.filter(id => wheel.picks.includes(id) && !placeInfo(id).closedLabel).map(id => {
     const p = placeInfo(id);
     return { id, name: p.name, color: p.color };
   });
@@ -3043,8 +3131,12 @@ async function boot() {
   writeUrl();
   renderStrings();
   try {
-    const r = await fetch('menu.json?v=' + Date.now());
+    const [r, sp] = await Promise.all([
+      fetch('menu.json?v=' + Date.now()),
+      fetch('special-hours.json?v=' + Date.now()).then(x => x.ok ? x.json() : null).catch(() => null)
+    ]);
     state.data = await r.json();
+    state.special = sp;
     state.offline = r.headers.get('X-Lunsj-Offline') === '1';
   } catch (e) {
     console.error('Kunne ikke laste menu.json', e);

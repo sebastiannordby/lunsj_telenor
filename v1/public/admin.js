@@ -24,7 +24,7 @@ function showLoggedIn(yes) {
   loginCard.hidden = yes;
   adminBody.hidden = !yes;
   $('#logoutBtn').hidden = !yes;
-  if (yes) { loadBanner(); loadStatus(); loadVotes(); loadOverrides(); loadHealth(); loadTip(); loadRuns(); loadRaw(); loadTheme(); loadStats(); loadFeedback(); loadEvents(); loadGroupsAdmin(); }
+  if (yes) { loadBanner(); loadStatus(); loadVotes(); loadOverrides(); loadHealth(); loadTip(); loadRuns(); loadRaw(); loadTheme(); loadStats(); loadFeedback(); loadEvents(); loadGroupsAdmin(); loadSpecial(); }
 }
 
 const el = (tag, cls, text) => {
@@ -1242,3 +1242,94 @@ showTab(location.hash.slice(1));
 api('api/admin/session')
   .then(s => showLoggedIn(!!s.loggedIn))
   .catch(() => showLoggedIn(false));
+
+
+// ------------------------------------------------------------------ avvikende åpningstider
+
+const SP_PLACES = [
+  ['fresh4you', 'Fresh 4 You'], ['dinner', 'Fresh 4 You – middag'], ['m', 'Kantine M'],
+  ['bakern', 'Bakern'], ['cafem', 'Cafe M'], ['hotspot', 'Hot Spot'], ['expo', 'Café Expo']
+];
+let spData = { periods: [] };
+
+function spPeriodEl(p) {
+  const box = el('div', 'sp-period');
+  box.dataset.id = p.id || '';
+  const head = el('div', 'sp-head');
+  const mk = (cls, type, value, ph, label) => {
+    const i = el('input', 'input ' + cls);
+    i.type = type; i.value = value || ''; if (ph) i.placeholder = ph;
+    if (label) i.setAttribute('aria-label', label);
+    return i;
+  };
+  head.appendChild(mk('sp-label', 'text', p.label, 'Navn (f.eks. Jul)', 'Navn'));
+  head.appendChild(mk('sp-from', 'date', p.from, '', 'Fra'));
+  head.appendChild(el('span', 'sp-dash', '–'));
+  head.appendChild(mk('sp-to', 'date', p.to, '', 'Til'));
+  const del = el('button', 'btn btn-ghost btn-xs', 'Slett');
+  del.type = 'button';
+  del.onclick = () => { if (confirm(`Slette «${p.label || 'perioden'}»?`)) box.remove(); };
+  head.appendChild(del);
+  box.appendChild(head);
+  const grid = el('div', 'sp-grid');
+  SP_PLACES.forEach(([id, name]) => {
+    const v = p.places?.[id] || {};
+    grid.appendChild(el('span', 'sp-name', name));
+    const h = mk('sp-hours', 'text', v.hours === 'closed' ? 'stengt' : v.hours, 'vanlig tid', name + ' tid');
+    h.dataset.place = id;
+    const n = mk('sp-note', 'text', v.note, 'merknad (valgfritt)', name + ' merknad');
+    n.dataset.place = id;
+    grid.append(h, n);
+  });
+  box.appendChild(grid);
+  return box;
+}
+
+function spRender() {
+  const list = $('#spList');
+  list.textContent = '';
+  const today = new Date().toISOString().slice(0, 10);
+  spData.periods.forEach(p => {
+    const node = spPeriodEl(p);
+    if ((p.to || p.from) < today) node.classList.add('is-past');
+    list.appendChild(node);
+  });
+  if (!spData.periods.length) list.appendChild(el('p', 'card-body', 'Ingen avvikende åpningstider lagt inn.'));
+}
+
+async function loadSpecial() {
+  try { spData = await api('api/admin/special-hours'); spRender(); } catch (e) {}
+}
+
+$('#spAdd').onclick = () => {
+  const node = spPeriodEl({ label: '', from: '', to: '', places: {} });
+  const empty = $('#spList > p');
+  if (empty) empty.remove();
+  $('#spList').appendChild(node);
+  node.querySelector('.sp-label').focus();
+};
+
+$('#spSave').onclick = async () => {
+  const status = $('#spStatus');
+  status.hidden = false;
+  const periods = $$('#spList .sp-period').map(box => {
+    const places = {};
+    box.querySelectorAll('.sp-hours').forEach(h => {
+      const note = box.querySelector(`.sp-note[data-place="${h.dataset.place}"]`).value;
+      places[h.dataset.place] = { hours: h.value, note };
+    });
+    return {
+      id: box.dataset.id, label: box.querySelector('.sp-label').value,
+      from: box.querySelector('.sp-from').value, to: box.querySelector('.sp-to').value, places
+    };
+  });
+  try {
+    spData = await api('api/admin/special-hours', { method: 'POST', body: JSON.stringify({ periods }) });
+    spRender();
+    status.className = 'admin-status ok';
+    status.textContent = `Lagret ${spData.periods.length} periode(r). Gjelder nettsiden og boten med en gang.`;
+  } catch (err) {
+    status.className = 'admin-status bad';
+    status.textContent = err.message;
+  }
+};
